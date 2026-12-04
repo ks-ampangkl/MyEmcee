@@ -80,11 +80,9 @@ def _sections(db, event_id: str) -> list[dict]:
 
 
 def _guard_edit(event: dict, section_id: str) -> tuple[dict, Any]:
-    """Lifecycle guardrails for edits: Ended = read-only; Live = protocol only."""
+    """Lifecycle guardrails: Ended = read-only; section must belong to the event."""
     if event["status"] == "Ended":
         raise HTTPException(status_code=403, detail="Event has Ended; script is read-only.")
-    if event["status"] == "Live":
-        raise HTTPException(status_code=403, detail="Protocol Team mode required during Live.")
     db = _db()
     resp = (
         db.table("script_sections")
@@ -320,7 +318,7 @@ def propose_edit(section_id: str, body: ProposeEdit):
         raise HTTPException(status_code=404, detail="Section not found")
     section = resp.data
     event = section["events"]
-    db, section = _guard_edit(event, section_id)  # re-fetch cleanly with guards
+    db, section = _guard_edit(event, section_id)
 
     siblings = _sections(db, event["id"])
     idx = next(i for i, s in enumerate(siblings) if s["id"] == section_id)
@@ -329,8 +327,6 @@ def propose_edit(section_id: str, body: ProposeEdit):
         for i in (idx - 1, idx + 1)
         if 0 <= i < len(siblings)
     ]
-    if body.initiator_role == "emcee" and event["status"] == "Live":
-        raise HTTPException(status_code=403, detail="Emcee view is read-only during Live.")
 
     proposed = ai.propose_rewrite(event, section, adjacent_titles, body.instruction)
     try:
@@ -354,25 +350,112 @@ def commit_edit(section_id: str, body: CommitEdit):
     event = section["events"]
     if event["status"] == "Ended":
         raise HTTPException(status_code=403, detail="Event has Ended; script is read-only.")
-    if body.initiator_role == "emcee" and event["status"] == "Live":
-        raise HTTPException(status_code=403, detail="Emcee view is read-only during Live.")
 
+    # Emcee proposals during Live are queued for Protocol Team approval.
+    if event["status"] == "Live" and body.initiator_role == "emcee":
+        pending = (
+            db.table("pending_edits")
+            .insert({
+                "event_id": event["id"],
+                "section_id": section_id,
+                "section_title": section["title"],
+                "proposed_text": body.proposed_text,
+                "before_text": body.before_text,
+                "instruction_summary": body.instruction_summary,
+                "input_modality": body.input_modality,
+                "proposed_by": "emcee",
+            })
+            .execute()
+            .data[0]
+        )
+        return {"applied": False, "queued_for_approval": True, "pending_edit_id": pending["id"]}
+
+    _apply_committed_edit(db, event, section, body.proposed_text, body.instruction_summary,
+                          body.input_modality, body.before_text)
+    return {"applied": True}
+
+
+def _apply_committed_edit(db, event: dict, section: dict, proposed_text: str,
+                          instruction_summary: str, input_modality: str, before_text: str,
+                          initiator_role: str = "protocol") -> None:
     db.table("script_sections").update(
-        {"script_body": body.proposed_text, "updated_at": datetime.now(timezone.utc).isoformat()}
-    ).eq("id", section_id).execute()
-
+        {"script_body": proposed_text, "updated_at": datetime.now(timezone.utc).isoformat()}
+    ).eq("id", section["id"]).execute()
     db.table("change_logs").insert({
         "event_id": event["id"],
-        "section_id": section_id,
+        "section_id": section["id"],
         "section_title": section["title"],
         "lifecycle_state": event["status"],
-        "initiator_role": body.initiator_role,
-        "input_modality": body.input_modality,
-        "instruction_summary": body.instruction_summary,
-        "before_text": body.before_text,
-        "after_text": body.proposed_text,
+        "initiator_role": initiator_role,
+        "input_modality": input_modality,
+        "instruction_summary": instruction_summary,
+        "before_text": before_text,
+        "after_text": proposed_text,
     }).execute()
-    return {"applied": True}
+
+
+class DecisionRequest(BaseModel):
+    initiator_role: str = Field(pattern="^(protocol|emcee)$")
+
+
+def _decide_pending(db, event_id: str, pending_id: str, decision: str):
+    resp = (
+        db.table("pending_edits")
+        .select("*")
+        .eq("id", pending_id)
+        .eq("event_id", event_id)
+        .single()
+        .execute()
+    )
+    if not resp.data:
+        raise HTTPException(status_code=404, detail="Pending edit not found")
+    pending = resp.data
+    if pending["status"] != "pending":
+        raise HTTPException(status_code=409, detail=f"Pending edit already {pending['status']}.")
+
+    section_resp = (
+        db.table("script_sections").select("*, events(*)").eq("id", pending["section_id"]).single().execute()
+    )
+    section = section_resp.data
+    event = section["events"]
+
+    if decision == "approved":
+        _apply_committed_edit(
+            db, event, section, pending["proposed_text"], pending["instruction_summary"],
+            pending["input_modality"], pending["before_text"], initiator_role="emcee",
+        )
+    db.table("pending_edits").update(
+        {"status": decision, "decided_at": datetime.now(timezone.utc).isoformat()}
+    ).eq("id", pending_id).execute()
+    return {"status": decision}
+
+
+@app.post("/api/pending-edits/{pending_id}/approve")
+def approve_pending(event_id: str, pending_id: str, body: DecisionRequest):
+    if body.initiator_role != "protocol":
+        raise HTTPException(status_code=403, detail="Only the Protocol Team can approve edits.")
+    return _decide_pending(_db(), event_id, pending_id, "approved")
+
+
+@app.post("/api/pending-edits/{pending_id}/reject")
+def reject_pending(event_id: str, pending_id: str, body: DecisionRequest):
+    if body.initiator_role != "protocol":
+        raise HTTPException(status_code=403, detail="Only the Protocol Team can reject edits.")
+    return _decide_pending(_db(), event_id, pending_id, "rejected")
+
+
+@app.get("/api/events/{event_id}/pending-edits")
+def list_pending(event_id: str):
+    db = _db()
+    _get_event(db, event_id)
+    resp = (
+        db.table("pending_edits")
+        .select("*")
+        .eq("event_id", event_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return resp.data or []
 
 
 @app.patch("/api/events/{event_id}/sections/reorder")

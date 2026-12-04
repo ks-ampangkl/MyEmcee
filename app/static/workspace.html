@@ -99,6 +99,9 @@
         <p id="chatTargetBanner" class="text-xs bg-blue-50 text-blue-700 rounded px-2 py-1 mt-2">Select a section card to target the Co-Pilot.</p>
       </div>
       <div id="chatHistory" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm"></div>
+      <div id="pendingWrap" class="hidden border-t px-4 py-2 max-h-52 overflow-y-auto">
+        <div id="pendingList" class="text-sm"></div>
+      </div>
       <div id="diffCard" class="hidden border-t p-4 space-y-2">
         <p class="text-xs font-bold text-slate-500">REVISION DIFF</p>
         <div class="text-xs max-h-32 overflow-y-auto whitespace-pre-wrap diff-del p-2 rounded" id="diffBefore"></div>
@@ -140,7 +143,8 @@
 const eventId = location.pathname.split("/")[2];
 const API = "";
 let CONFIG = null, EVENT = null, SECTIONS = [], TARGET_ID = null,
-    ROLE = "protocol", PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [];
+    ROLE = "protocol", PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [],
+    PENDING_EDITS = [];
 
 const $ = (id) => document.getElementById(id);
 const api = async (path, opts={}) => {
@@ -157,6 +161,8 @@ async function initRealtime() {
   realtimeChannel = sb.channel("event-" + eventId)
     .on("postgres_changes", { event: "*", schema: "public", table: "script_sections",
         filter: "event_id=eq." + eventId }, () => loadSections(true))
+    .on("postgres_changes", { event: "*", schema: "public", table: "pending_edits",
+        filter: "event_id=eq." + eventId }, () => { loadPending(); chatMsg("Pending approvals updated.", false); })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
         filter: "id=eq." + eventId }, (p) => { EVENT = { ...EVENT, ...p.new }; renderHeader(); })
     .subscribe();
@@ -184,7 +190,8 @@ function renderHeader() {
 }
 function renderRoleLocks() {
   const emcee = ROLE === "emcee";
-  $("chatPanel").classList.toggle("hidden", emcee || document.body.classList.contains("stage-mode"));
+  // Chatbot visible to both roles; VIP card protocol-only.
+  $("chatPanel").classList.toggle("hidden", document.body.classList.contains("stage-mode"));
   $("vipCard").classList.toggle("hidden", emcee);
   $("setupPanel").classList.toggle("hidden", !(EVENT.status === "Preparation" && SECTIONS.length === 0));
   document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("bg-white","shadow"));
@@ -294,8 +301,8 @@ $("advanceBtn").onclick = async () => {
 };
 
 // ---------- role + stage view
-$("roleProtocol").onclick = () => { ROLE = "protocol"; renderRoleLocks(); };
-$("roleEmcee").onclick = () => { ROLE = "emcee"; renderRoleLocks(); };
+$("roleProtocol").onclick = () => { ROLE = "protocol"; renderRoleLocks(); renderPending(); };
+$("roleEmcee").onclick = () => { ROLE = "emcee"; renderRoleLocks(); renderPending(); };
 $("stageViewBtn").onclick = () => {
   document.body.classList.toggle("stage-mode");
   $("stageViewBtn").textContent = document.body.classList.contains("stage-mode") ? "✕ Exit Stage View" : "🖥 Stage View";
@@ -342,15 +349,69 @@ async function sendInstruction() {
 }
 $("applyBtn").onclick = async () => {
   if (!PENDING) return;
-  await api(`/sections/${PENDING.section_id}/commit-edit`, {
+  const res = await api(`/sections/${PENDING.section_id}/commit-edit`, {
     method: "POST",
     body: JSON.stringify({ proposed_text: PENDING.proposed_text, instruction_summary: PENDING.instruction_summary,
       before_text: PENDING.before_text, initiator_role: ROLE, input_modality: PENDING.input_modality }),
   }).catch(e => alert(e.message));
   PENDING = null; $("diffCard").classList.add("hidden");
+  if (res && res.queued_for_approval) {
+    chatMsg("Sent to the Protocol Team for approval — you'll see the outcome here.", false);
+  } else {
+    chatMsg("Change applied.", false);
+  }
   await loadSections();
+  await loadPending();
 };
 $("discardBtn").onclick = () => { PENDING = null; $("diffCard").classList.add("hidden"); chatMsg("Revision discarded.", false); };
+
+// ---------- pending approvals (Live mode: emcee proposals await protocol decision)
+function renderPending() {
+  const emcee = ROLE === "emcee";
+  const items = PENDING_EDITS.filter(p => p.status === "pending");
+  const decided = PENDING_EDITS.filter(p => p.status !== "pending").slice(0, 5);
+  let html = "";
+  if (EVENT.status === "Live") {
+    if (items.length) {
+      html += `<p class="text-xs font-bold text-slate-500 mt-2">PENDING APPROVAL (${items.length})</p>`;
+      html += items.map(p => `
+        <div class="border rounded-lg p-2 mt-1 bg-amber-50">
+          <b class="text-xs">${esc(p.section_title)}</b>
+          <span class="text-[10px] text-slate-500"> by ${p.proposed_by} (${esc(p.input_modality)})</span>
+          <p class="text-xs mt-1">${esc(p.instruction_summary)}</p>
+          <p class="text-xs mt-1 whitespace-pre-wrap diff-ins rounded p-1 max-h-24 overflow-y-auto">${esc(p.proposed_text)}</p>
+          ${!emcee ? `
+            <div class="flex gap-1 mt-1">
+              <button class="approve-btn flex-1 bg-emerald-600 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Approve</button>
+              <button class="reject-btn flex-1 bg-red-500 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Reject</button>
+            </div>` : `<p class="text-[10px] text-slate-500 mt-1">Awaiting Protocol Team decision…</p>`}
+        </div>`).join("");
+    } else if (emcee) {
+      html = `<p class="text-xs text-slate-400 mt-2">No changes awaiting approval.</p>`;
+    }
+    if (decided.length) {
+      html += `<p class="text-xs font-bold text-slate-500 mt-2">RECENT DECISIONS</p>`;
+      html += decided.map(p => `<p class="text-xs mt-1">• ${esc(p.section_title)} — <b class="${p.status === "approved" ? "text-emerald-700" : "text-red-600"}">${p.status}</b></p>`).join("");
+    }
+  }
+  $("pendingList").innerHTML = html;
+  $("pendingWrap").classList.toggle("hidden", EVENT.status !== "Live" || document.body.classList.contains("stage-mode"));
+  if (!emcee) {
+    document.querySelectorAll(".approve-btn").forEach(b => b.onclick = () => decide(b.dataset.id, "approve"));
+    document.querySelectorAll(".reject-btn").forEach(b => b.onclick = () => decide(b.dataset.id, "reject"));
+  }
+}
+async function loadPending() {
+  PENDING_EDITS = await api(`/events/${eventId}/pending-edits`).catch(() => []);
+  renderPending();
+}
+async function decide(id, action) {
+  await api(`/events/${eventId}/pending-edits/${id}/${action}`, {
+    method: "POST", body: JSON.stringify({ initiator_role: ROLE }),
+  }).catch(e => alert(e.message));
+  await loadPending();
+  await loadSections();
+}
 
 let REC = null;
 $("micBtn").onclick = async () => {
@@ -411,6 +472,7 @@ $("pmExportBtn").onclick = () =>
   renderHeader();
   await loadSections();
   renderVip();
+  await loadPending();
   renderRoleLocks();
 })();
 </script>
