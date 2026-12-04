@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emcee Workspace</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .cue-badge { display:inline-block; background:#0d47a1; color:#fff; border-radius:6px;
+               padding:1px 8px; margin:2px 2px; font-size:0.8em; font-weight:600; }
+  .section-card.active { outline: 3px solid #2563eb; }
+  .diff-del { background:#fee2e2; }
+  .diff-ins { background:#dcfce7; }
+  body.stage-mode header, body.stage-mode #vipCard, body.stage-mode #chatPanel { display:none !important; }
+  body.stage-mode #mainPane { width:100% !important; }
+  .stage-card { font-size:22px; line-height:1.6; }
+</style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+
+<!-- ============ TOP HEADER BAR ============ -->
+<header class="bg-white shadow sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4 flex-wrap">
+    <div class="flex-1 min-w-0">
+      <h1 id="eventTitle" class="text-xl font-bold truncate">Loading…</h1>
+      <div class="flex items-center gap-2 mt-1">
+        <span id="langPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
+        <span id="statusPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Preparation</span>
+      </div>
+    </div>
+    <!-- Lifecycle stepper -->
+    <div class="flex items-center gap-1 text-sm">
+      <span data-step="Preparation" class="step px-2 py-1 rounded">Preparation</span>
+      <span class="text-slate-400">→</span>
+      <span data-step="Live" class="step px-2 py-1 rounded">Live</span>
+      <span class="text-slate-400">→</span>
+      <span data-step="Ended" class="step px-2 py-1 rounded">Ended</span>
+      <button id="advanceBtn" class="ml-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">Go Live</button>
+    </div>
+    <!-- Role toggle -->
+    <div class="flex bg-slate-200 rounded-lg p-0.5 text-sm font-semibold">
+      <button id="roleProtocol" class="role-btn px-3 py-1 rounded bg-white shadow">Protocol Team</button>
+      <button id="roleEmcee" class="role-btn px-3 py-1 rounded text-slate-600">Emcee Stage View</button>
+    </div>
+    <button id="stageViewBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">🖥 Stage View</button>
+    <select id="exportSelect" class="text-sm border rounded-lg px-2 py-1.5">
+      <option value="">Export…</option>
+      <option value="docx">Script .docx</option>
+      <option value="pdf">Script .pdf</option>
+    </select>
+    <div id="postmortemTabWrap" class="hidden">
+      <button id="postmortemTab" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">Postmortem & Analytics</button>
+    </div>
+  </div>
+</header>
+
+<!-- ============ SETUP PANEL (Preparation, no sections yet) ============ -->
+<section id="setupPanel" class="max-w-3xl mx-auto my-8 bg-white rounded-2xl shadow p-6 hidden">
+  <h2 class="text-lg font-bold mb-2">1. Attach Documents</h2>
+  <p class="text-sm text-slate-500 mb-3">Upload .pdf or .docx files and tag each with its protocol role.</p>
+  <div id="docRows" class="space-y-3 mb-3"></div>
+  <div class="flex gap-2">
+    <input type="file" id="docFile" accept=".pdf,.docx" class="border rounded p-2 text-sm">
+    <select id="docRole" class="border rounded p-2 text-sm">
+      <option>Running Order</option>
+      <option>VIP / Salutasi List</option>
+      <option>Draft Script</option>
+    </select>
+    <button id="addDocBtn" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold">Upload</button>
+  </div>
+  <ul id="docList" class="mt-3 text-sm text-slate-600 space-y-1"></ul>
+
+  <hr class="my-5">
+  <h2 class="text-lg font-bold mb-2">2. Generate Script</h2>
+  <p class="text-sm text-slate-500 mb-3">Grounded in vetted protocol references, strictly in the event's locked language.</p>
+  <button id="generateBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-semibold">✨ Generate Emcee Script</button>
+  <span id="generateStatus" class="ml-3 text-sm text-slate-500"></span>
+</section>
+
+<!-- ============ MAIN WORKSPACE ============ -->
+<div class="max-w-7xl mx-auto px-4 py-6 flex gap-6">
+  <!-- Left/main pane -->
+  <main id="mainPane" class="flex-1 min-w-0 space-y-4">
+    <div id="vipCard" class="bg-white rounded-2xl shadow p-4">
+      <button id="vipToggle" class="w-full flex justify-between items-center font-bold text-left">
+        <span>⭐ VIP & Salutasi Cheat-Sheet</span><span id="vipChev">▾</span>
+      </button>
+      <div id="vipBody" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm"></div>
+    </div>
+    <div id="sectionsList" class="space-y-3"></div>
+  </main>
+
+  <!-- Right side panel: chatbot -->
+  <aside id="chatPanel" class="w-[30%] max-w-md shrink-0">
+    <div class="bg-white rounded-2xl shadow flex flex-col h-[75vh] sticky top-24">
+      <div class="p-4 border-b">
+        <h2 class="font-bold">Co-Pilot</h2>
+        <p id="chatTargetBanner" class="text-xs bg-blue-50 text-blue-700 rounded px-2 py-1 mt-2">Select a section card to target the Co-Pilot.</p>
+      </div>
+      <div id="chatHistory" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm"></div>
+      <div id="diffCard" class="hidden border-t p-4 space-y-2">
+        <p class="text-xs font-bold text-slate-500">REVISION DIFF</p>
+        <div class="text-xs max-h-32 overflow-y-auto whitespace-pre-wrap diff-del p-2 rounded" id="diffBefore"></div>
+        <div class="text-xs max-h-48 overflow-y-auto whitespace-pre-wrap diff-ins p-2 rounded" id="diffAfter"></div>
+        <div class="flex gap-2">
+          <button id="applyBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg">Confirm & Apply</button>
+          <button id="discardBtn" class="flex-1 bg-slate-300 hover:bg-slate-400 text-slate-800 font-semibold py-2 rounded-lg">Discard</button>
+        </div>
+      </div>
+      <div class="p-3 border-t flex gap-2 items-center">
+        <button id="micBtn" class="bg-slate-100 hover:bg-slate-200 border rounded-lg px-3 py-2" title="Voice instruction">🎤</button>
+        <input id="chatInput" class="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="Instruction for the targeted section…">
+        <button id="sendBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">Send</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ============ POSTMORTEM MODAL ============ -->
+<div id="postmortemModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+    <div class="flex justify-between items-center">
+      <h2 class="text-xl font-bold">Postmortem & Analytics</h2>
+      <button id="pmClose" class="text-slate-500 text-2xl leading-none">×</button>
+    </div>
+    <div id="pmMetrics" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <div id="pmBody" class="text-sm space-y-3"></div>
+    <div class="flex gap-2">
+      <select id="pmExport" class="border rounded px-2 py-1.5 text-sm">
+        <option value="docx">Postmortem .docx</option>
+        <option value="pdf">Postmortem .pdf</option>
+      </select>
+      <button id="pmExportBtn" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-semibold">Download</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const eventId = location.pathname.split("/")[2];
+const API = "";
+let CONFIG = null, EVENT = null, SECTIONS = [], TARGET_ID = null,
+    ROLE = "protocol", PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [];
+
+const $ = (id) => document.getElementById(id);
+const api = async (path, opts={}) => {
+  const res = await fetch("/api" + path, { headers: {"Content-Type":"application/json"}, ...opts });
+  if (!res.ok) { const e = await res.json().catch(()=>({detail:res.statusText})); throw new Error(e.detail || res.statusText); }
+  return res.json();
+};
+
+// ---------- realtime
+let realtimeChannel = null;
+async function initRealtime() {
+  CONFIG = await api("/config");
+  const sb = supabase.createClient(CONFIG.supabase_url, CONFIG.supabase_anon_key);
+  realtimeChannel = sb.channel("event-" + eventId)
+    .on("postgres_changes", { event: "*", schema: "public", table: "script_sections",
+        filter: "event_id=eq." + eventId }, () => loadSections(true))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
+        filter: "id=eq." + eventId }, (p) => { EVENT = { ...EVENT, ...p.new }; renderHeader(); })
+    .subscribe();
+}
+
+// ---------- rendering
+async function loadEvent() {
+  const evts = await (await fetch(API + "/api/events/" + eventId)).json().catch(()=>null);
+  EVENT = evts;
+}
+function renderHeader() {
+  $("eventTitle").textContent = EVENT.title;
+  $("langPill").textContent = EVENT.language;
+  $("statusPill").textContent = EVENT.status;
+  document.querySelectorAll(".step").forEach(el => {
+    const on = el.dataset.step === EVENT.status;
+    el.className = "step px-2 py-1 rounded " + (on ? "bg-blue-600 text-white font-bold" : "text-slate-500");
+  });
+  $("postmortemTabWrap").classList.toggle("hidden", EVENT.status !== "Ended");
+  const btn = $("advanceBtn");
+  if (EVENT.status === "Preparation") { btn.textContent = "Go Live"; btn.classList.remove("hidden"); }
+  else if (EVENT.status === "Live") { btn.textContent = "End Event"; }
+  else { btn.classList.add("hidden"); }
+  renderRoleLocks();
+}
+function renderRoleLocks() {
+  const emcee = ROLE === "emcee";
+  $("chatPanel").classList.toggle("hidden", emcee || document.body.classList.contains("stage-mode"));
+  $("vipCard").classList.toggle("hidden", emcee);
+  $("setupPanel").classList.toggle("hidden", !(EVENT.status === "Preparation" && SECTIONS.length === 0));
+  document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("bg-white","shadow"));
+  ($(emcee ? "roleEmcee" : "roleProtocol")).classList.add("bg-white","shadow");
+  $("advanceBtn").disabled = emcee;
+}
+function scriptHtml(body) {
+  return body.split(/(\[[^\[\]]+\])/g).map(f =>
+    /^\[[^\[\]]+\]$/.test(f) ? `<span class="cue-badge">${esc(f)}</span>` : esc(f)
+  ).join("");
+}
+const esc = (s) => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function renderSections() {
+  const list = $("sectionsList"); list.innerHTML = "";
+  if (!SECTIONS.length) { list.innerHTML = ""; return; }
+  const canEdit = EVENT.status !== "Ended" && !(EVENT.status === "Live" && ROLE === "emcee");
+  SECTIONS.forEach((s, i) => {
+    const card = document.createElement("div");
+    card.className = "section-card bg-white rounded-2xl shadow p-4 cursor-pointer" + (s.id === TARGET_ID ? " active" : "");
+    card.innerHTML = `
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="bg-slate-800 text-white text-xs font-bold px-2 py-1 rounded">${esc(s.scheduled_time)}</span>
+        <h3 class="font-bold flex-1">${esc(s.title)}</h3>
+        ${canEdit ? `<button class="up-btn text-xs px-2 py-1 border rounded" ${i===0?"disabled":""}>↑</button>
+                     <button class="down-btn text-xs px-2 py-1 border rounded" ${i===SECTIONS.length-1?"disabled":""}>↓</button>
+                     ${EVENT.status === "Preparation" ? `<button class="del-btn text-xs px-2 py-1 border rounded text-red-600">Delete</button>` : ""}` : ""}
+      </div>
+      <p class="mt-2 text-slate-800 whitespace-pre-wrap">${scriptHtml(s.script_body)}</p>`;
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      TARGET_ID = s.id; renderSections(); renderChatTarget();
+    });
+    const up = card.querySelector(".up-btn"), down = card.querySelector(".down-btn"), del = card.querySelector(".del-btn");
+    if (up) up.onclick = () => reorder(i, i-1);
+    if (down) down.onclick = () => reorder(i, i+1);
+    if (del) del.onclick = () => deleteSection(s.id);
+    list.appendChild(card);
+  });
+}
+function renderVip() {
+  const vips = (EVENT && EVENT.vip_summary) || [];
+  $("vipBody").innerHTML = vips.length ? vips.map(v =>
+    `<div class="border rounded-lg p-2"><b>${esc(v.salutasi || "")}</b> ${esc(v.name || "[VERIFY VIP]")}
+     <span class="text-slate-500 text-xs"> — ${esc(v.title || "")}</span></div>`).join("")
+    : `<p class="text-slate-400 text-sm">No VIP data yet — generate the script.</p>`;
+}
+function renderChatTarget() {
+  const t = SECTIONS.find(s => s.id === TARGET_ID);
+  $("chatTargetBanner").textContent = t ? `Editing: ${t.scheduled_time} — ${t.title}` : "Select a section card to target the Co-Pilot.";
+}
+
+// ---------- data ops
+async function loadSections() {
+  SECTIONS = await api(`/events/${eventId}/sections`).catch(() => []);
+  renderSections();
+  if (!TARGET_ID && SECTIONS.length) { TARGET_ID = SECTIONS[0].id; }
+  renderChatTarget();
+}
+async function reorder(i, j) {
+  if (j < 0 || j >= SECTIONS.length) return;
+  const ids = SECTIONS.map(s => s.id);
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  await api(`/events/${eventId}/sections/reorder`, { method: "PATCH", body: JSON.stringify({ ordered_section_ids: ids }) });
+  await loadSections();
+}
+async function deleteSection(id) {
+  if (!confirm("Delete this section?")) return;
+  await api(`/sections/${id}`, { method: "DELETE" });
+  if (TARGET_ID === id) TARGET_ID = null;
+  await loadSections();
+}
+
+// ---------- documents + generation
+function renderDocs(docs) {
+  $("docList").innerHTML = docs.length ? docs.map(d =>
+    `<li>📄 <b>${esc(d.file_name)}</b> <span class="text-xs bg-slate-200 rounded px-1.5 py-0.5">${esc(d.doc_role)}</span></li>`).join("")
+    : "";
+}
+async function loadDocs() {
+  renderDocs(await api(`/events/${eventId}/documents`).catch(() => []));
+}
+$("addDocBtn").onclick = async () => {
+  const f = $("docFile").files[0];
+  if (!f) return alert("Choose a .pdf or .docx file first.");
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    await fetch(`/api/events/${eventId}/documents?doc_role=${encodeURIComponent($("docRole").value)}`, { method: "POST", body: fd });
+    $("docFile").value = ""; await loadDocs();
+  } catch (e) { alert(e.message); }
+};
+$("generateBtn").onclick = async () => {
+  $("generateStatus").textContent = "Generating (may take a minute)…";
+  try {
+    await api(`/events/${eventId}/generate`, { method: "POST" });
+    $("generateStatus").textContent = "Done.";
+    await loadEvent(); await loadSections(); renderVip(); renderHeader();
+  } catch (e) { $("generateStatus").textContent = e.message; }
+};
+
+// ---------- lifecycle
+$("advanceBtn").onclick = async () => {
+  const next = EVENT.status === "Preparation" ? "Live" : "Ended";
+  if (EVENT.status === "Live" && !confirm("End the event? Script becomes read-only and Postmortem unlocks.")) return;
+  try { await api(`/events/${eventId}/status`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+        EVENT.status = next; renderHeader(); renderSections(); $("setupPanel").classList.add("hidden"); }
+  catch (e) { alert(e.message); }
+};
+
+// ---------- role + stage view
+$("roleProtocol").onclick = () => { ROLE = "protocol"; renderRoleLocks(); };
+$("roleEmcee").onclick = () => { ROLE = "emcee"; renderRoleLocks(); };
+$("stageViewBtn").onclick = () => {
+  document.body.classList.toggle("stage-mode");
+  $("stageViewBtn").textContent = document.body.classList.contains("stage-mode") ? "✕ Exit Stage View" : "🖥 Stage View";
+  renderRoleLocks();
+};
+$("vipToggle").onclick = () => {
+  const b = $("vipBody"); b.classList.toggle("hidden"); $("vipChev").textContent = b.classList.contains("hidden") ? "▸" : "▾";
+};
+
+// ---------- exports
+$("exportSelect").onchange = (e) => {
+  if (!e.target.value) return;
+  window.open(`${API}/api/events/${eventId}/export/script?format=${e.target.value}`, "_blank");
+  e.target.value = "";
+};
+
+// ---------- chatbot + voice
+function chatMsg(text, mine) {
+  const div = document.createElement("div");
+  div.className = "p-2 rounded-lg " + (mine ? "bg-blue-600 text-white ml-8" : "bg-slate-100 mr-8");
+  div.textContent = text;
+  $("chatHistory").appendChild(div);
+  $("chatHistory").scrollTop = $("chatHistory").scrollHeight;
+}
+$("sendBtn").onclick = sendInstruction;
+$("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendInstruction(); });
+
+async function sendInstruction() {
+  const instruction = $("chatInput").value.trim();
+  if (!instruction || !TARGET_ID) return alert("Target a section and type an instruction.");
+  $("chatInput").value = "";
+  chatMsg(instruction, true);
+  const res = await api(`/sections/${TARGET_ID}/propose-edit`, {
+    method: "POST",
+    body: JSON.stringify({ instruction, initiator_role: ROLE, input_modality: "text" }),
+  }).catch(e => { chatMsg("Error: " + e.message, false); return null; });
+  if (!res) return;
+  PENDING = { section_id: TARGET_ID, proposed_text: res.proposed_text, instruction_summary: res.instruction_summary,
+              before_text: res.before_text, input_modality: "text" };
+  $("diffBefore").textContent = res.before_text;
+  $("diffAfter").textContent = res.proposed_text;
+  $("diffCard").classList.remove("hidden");
+  chatMsg("Proposed revision ready — review the diff below.", false);
+}
+$("applyBtn").onclick = async () => {
+  if (!PENDING) return;
+  await api(`/sections/${PENDING.section_id}/commit-edit`, {
+    method: "POST",
+    body: JSON.stringify({ proposed_text: PENDING.proposed_text, instruction_summary: PENDING.instruction_summary,
+      before_text: PENDING.before_text, initiator_role: ROLE, input_modality: PENDING.input_modality }),
+  }).catch(e => alert(e.message));
+  PENDING = null; $("diffCard").classList.add("hidden");
+  await loadSections();
+};
+$("discardBtn").onclick = () => { PENDING = null; $("diffCard").classList.add("hidden"); chatMsg("Revision discarded.", false); };
+
+let REC = null;
+$("micBtn").onclick = async () => {
+  if (REC && REC.state === "recording") { REC.stop(); return; }
+  try {
+    MEDIA = await navigator.mediaDevices.getUserMedia({ audio: true });
+    CHUNKS = [];
+    REC = new MediaRecorder(MEDIA);
+    REC.ondataavailable = (e) => CHUNKS.push(e.data);
+    REC.onstop = async () => {
+      MEDIA.getTracks().forEach(t => t.stop());
+      RECORDING = false; $("micBtn").textContent = "🎤"; $("micBtn").classList.remove("bg-red-200");
+      const blob = new Blob(CHUNKS, { type: REC.mimeType || "audio/webm" });
+      const fd = new FormData(); fd.append("file", blob, "voice.webm");
+      chatMsg("Transcribing…", false);
+      const r = await fetch("/api/transcribe", { method: "POST", body: fd });
+      if (!r.ok) return chatMsg("Transcription failed.", false);
+      const { transcript } = await r.json();
+      $("chatInput").value = ($("chatInput").value + " " + transcript).trim(); // audio discarded server-side
+    };
+    REC.start(); RECORDING = true;
+    $("micBtn").textContent = "⏹"; $("micBtn").classList.add("bg-red-200");
+  } catch (e) { alert("Microphone unavailable: " + e.message); }
+};
+
+// ---------- postmortem
+$("postmortemTab").onclick = async () => {
+  const a = await api(`/events/${eventId}/analytics`).catch(e => { alert(e.message); return null; });
+  if (!a) return;
+  const cards = [
+    ["Total Edits", a.total_edits], ["Pre-Event Edits", a.preparation_edits],
+    ["Live Edits", a.live_edits], ["% Script Modified", a.percentage_modified + "%"],
+  ];
+  $("pmMetrics").innerHTML = cards.map(([k, v]) =>
+    `<div class="bg-slate-100 rounded-xl p-3 text-center"><p class="text-2xl font-bold">${v}</p><p class="text-xs text-slate-500">${k}</p></div>`).join("");
+  const logRows = (logs) => logs.length ? logs.map(l =>
+    `<tr class="border-b"><td class="py-1 pr-2 text-xs">${esc(String(l.created_at).slice(0,16).replace("T"," "))}</td>
+     <td class="py-1 pr-2">${esc(l.section_title)}</td><td class="py-1 pr-2">${esc(l.input_modality)}</td>
+     <td class="py-1">${esc(l.instruction_summary)}</td></tr>`).join("") :
+    `<tr><td colspan="4" class="py-2 text-slate-400">None recorded.</td></tr>`;
+  $("pmBody").innerHTML = `
+    <p class="font-bold">Chapter 1: Pre-Event Script Adjustments</p>
+    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.preparation_logs)}</tbody></table>
+    <p class="font-bold mt-4">Chapter 2: Live Stage Incidents</p>
+    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.live_logs)}</tbody></table>
+    <p class="font-bold mt-4">Chapter 3: AI Operational Review</p>
+    <p class="whitespace-pre-wrap">${esc(EVENT.postmortem_summary || "Generated when the event ends.")}</p>`;
+  $("postmortemModal").classList.remove("hidden");
+};
+$("pmClose").onclick = () => $("postmortemModal").classList.add("hidden");
+$("pmExportBtn").onclick = () =>
+  window.open(`${API}/api/events/${eventId}/export/postmortem?format=${$("pmExport").value}`, "_blank");
+
+// ---------- boot
+(async () => {
+  await initRealtime();
+  await loadEvent();
+  renderHeader();
+  await loadSections();
+  renderVip();
+  renderRoleLocks();
+})();
+</script>
+</body>
+</html>
