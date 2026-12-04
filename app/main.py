@@ -234,9 +234,28 @@ def generate_script(event_id: str):
     ]
     if rows:
         db.table("script_sections").insert(rows).execute()
+        # v1_baseline = the ORIGINAL generated script; % Script Modified in the
+        # postmortem compares against this, not the Go-Live state.
+        _snapshot_sections(db, event_id, rows)
     db.table("events").update({"vip_summary": result.get("vip_summary", [])}).eq("id", event_id).execute()
 
     return {"sections_created": len(rows), "vip_summary": result.get("vip_summary", [])}
+
+
+def _snapshot_sections(db, event_id: str, rows: list[dict]) -> None:
+    db.table("section_snapshots").delete().eq("event_id", event_id).execute()
+    if rows:
+        db.table("section_snapshots").insert([
+            {
+                "event_id": event_id,
+                "section_id": r.get("section_id"),
+                "order_index": r["order_index"],
+                "scheduled_time": r["scheduled_time"],
+                "title": r["title"],
+                "script_body": r["script_body"],
+            }
+            for r in rows
+        ]).execute()
 
 
 @app.patch("/api/events/{event_id}/status")
@@ -252,21 +271,9 @@ def update_status(event_id: str, body: StatusUpdate):
         )
 
     if new == "Live":
-        sections = _sections(db, event_id)
-        snapshots = [
-            {
-                "event_id": event_id,
-                "section_id": s["id"],
-                "order_index": s["order_index"],
-                "scheduled_time": s["scheduled_time"],
-                "title": s["title"],
-                "script_body": s["script_body"],
-            }
-            for s in sections
-        ]
-        db.table("section_snapshots").delete().eq("event_id", event_id).execute()
-        if snapshots:
-            db.table("section_snapshots").insert(snapshots).execute()
+        # Baseline already holds the original generated script (captured at
+        # generate time); Go-Live does not overwrite it.
+        pass
 
     updates: dict = {"status": new}
     if new == "Ended":
@@ -522,13 +529,22 @@ def _compute_analytics(db, event: dict) -> dict:
     snapshots = (
         db.table("section_snapshots").select("*").eq("event_id", event_id).execute().data or []
     )
-    final = _sections(db, event_id)
+    final_sections = _sections(db, event_id)
 
-    def concat(rows: list[dict]) -> str:
-        return "\n".join(r["script_body"] for r in sorted(rows, key=lambda r: r["order_index"]))
+    def body_map(rows: list[dict]) -> dict[int, str]:
+        return {r["order_index"]: r["script_body"] for r in rows}
 
-    matcher = difflib.SequenceMatcher(a=concat(snapshots), b=concat(final))
-    pct = round(matcher.ratio() * 100, 1)
+    base = body_map(snapshots)
+    final = body_map(final_sections)
+    # Per-section comparison against the ORIGINAL generated script:
+    # each baseline row matched by order_index, plus SequenceMatcher for
+    # character-level precision on rows that exist in both.
+    ratios = [difflib.SequenceMatcher(a=base[k], b=final[k]).ratio()
+              for k in base.keys() & final.keys()]
+    avg_ratio = sum(ratios) / len(ratios) if ratios else 1.0
+    if len(base) != len(final):
+        avg_ratio *= len(base) / max(len(base), len(final))
+    pct = round((1 - avg_ratio) * 100, 1)
 
     counts: dict[str, int] = {}
     for log in logs:

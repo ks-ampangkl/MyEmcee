@@ -14,6 +14,7 @@
   .diff-ins { background:#dcfce7; }
   body.stage-mode header, body.stage-mode #vipCard, body.stage-mode #chatPanel { display:none !important; }
   body.stage-mode #mainPane { width:100% !important; }
+  body.stage-mode #stageExitBar { display:flex !important; }
   .stage-card { font-size:22px; line-height:1.6; }
 </style>
 </head>
@@ -43,7 +44,7 @@
       <button id="roleProtocol" class="role-btn px-3 py-1 rounded bg-white shadow">Protocol Team</button>
       <button id="roleEmcee" class="role-btn px-3 py-1 rounded text-slate-600">Emcee Stage View</button>
     </div>
-    <button id="stageViewBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">🖥 Stage View</button>
+    <button id="stageViewBtn" class="hidden bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">🖥 Stage View</button>
     <select id="exportSelect" class="text-sm border rounded-lg px-2 py-1.5">
       <option value="">Export…</option>
       <option value="docx">Script .docx</option>
@@ -54,6 +55,12 @@
     </div>
   </div>
 </header>
+
+<!-- ============ STAGE VIEW EXIT BAR (always visible in stage mode) ============ -->
+<div id="stageExitBar" class="hidden fixed top-0 inset-x-0 z-50 bg-slate-900 text-white items-center justify-between px-4 py-2">
+  <span class="text-sm font-semibold">🖥 Stage View — Emcee Teleprompter Mode</span>
+  <button id="stageExitBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg">✕ Exit Stage View</button>
+</div>
 
 <!-- ============ SETUP PANEL (Preparation, no sections yet) ============ -->
 <section id="setupPanel" class="max-w-3xl mx-auto my-8 bg-white rounded-2xl shadow p-6 hidden">
@@ -197,6 +204,9 @@ function renderRoleLocks() {
   document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("bg-white","shadow"));
   ($(emcee ? "roleEmcee" : "roleProtocol")).classList.add("bg-white","shadow");
   $("advanceBtn").disabled = emcee;
+  // Stage View is an emcee-only tool.
+  $("stageViewBtn").classList.toggle("hidden", !emcee);
+  if (!emcee) exitStageView();
 }
 function scriptHtml(body) {
   return body.split(/(\[[^\[\]]+\])/g).map(f =>
@@ -301,13 +311,19 @@ $("advanceBtn").onclick = async () => {
 };
 
 // ---------- role + stage view
-$("roleProtocol").onclick = () => { ROLE = "protocol"; renderRoleLocks(); renderPending(); };
+$("roleProtocol").onclick = () => { ROLE = "protocol"; exitStageView(); renderRoleLocks(); renderPending(); };
 $("roleEmcee").onclick = () => { ROLE = "emcee"; renderRoleLocks(); renderPending(); };
+function exitStageView() {
+  document.body.classList.remove("stage-mode");
+  $("stageExitBar").classList.add("hidden");
+  $("stageViewBtn").textContent = "🖥 Stage View";
+}
 $("stageViewBtn").onclick = () => {
-  document.body.classList.toggle("stage-mode");
-  $("stageViewBtn").textContent = document.body.classList.contains("stage-mode") ? "✕ Exit Stage View" : "🖥 Stage View";
-  renderRoleLocks();
+  document.body.classList.add("stage-mode");
+  $("stageExitBar").classList.remove("hidden");
+  window.scrollTo(0, 0);
 };
+$("stageExitBtn").onclick = exitStageView;
 $("vipToggle").onclick = () => {
   const b = $("vipBody"); b.classList.toggle("hidden"); $("vipChev").textContent = b.classList.contains("hidden") ? "▸" : "▾";
 };
