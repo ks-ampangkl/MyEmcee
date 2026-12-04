@@ -430,14 +430,14 @@ def _decide_pending(db, event_id: str, pending_id: str, decision: str):
     return {"status": decision}
 
 
-@app.post("/api/pending-edits/{pending_id}/approve")
+@app.post("/api/events/{event_id}/pending-edits/{pending_id}/approve")
 def approve_pending(event_id: str, pending_id: str, body: DecisionRequest):
     if body.initiator_role != "protocol":
         raise HTTPException(status_code=403, detail="Only the Protocol Team can approve edits.")
     return _decide_pending(_db(), event_id, pending_id, "approved")
 
 
-@app.post("/api/pending-edits/{pending_id}/reject")
+@app.post("/api/events/{event_id}/pending-edits/{pending_id}/reject")
 def reject_pending(event_id: str, pending_id: str, body: DecisionRequest):
     if body.initiator_role != "protocol":
         raise HTTPException(status_code=403, detail="Only the Protocol Team can reject edits.")
