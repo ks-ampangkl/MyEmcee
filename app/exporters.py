@@ -84,6 +84,9 @@ def build_script_pdf(event: dict, sections: list[dict]) -> bytes:
     head_style = ParagraphStyle("Head", parent=styles["Heading1"], fontSize=16, alignment=1)
 
     story = [Paragraph(html.escape(event["title"]), head_style)]
+    # One table per section: each section stays intact on a page (page-break
+    # protection), but pages can break BETWEEN sections. A single monolithic
+    # table with NOSPLIT overflows when the script exceeds one page (LayoutError).
     rows = [[
         Paragraph("<b>Time & Stage Cues</b>", body_style),
         Paragraph("<b>Spoken Script</b>", body_style),
@@ -100,15 +103,17 @@ def build_script_pdf(event: dict, sections: list[dict]) -> bytes:
             )
         rows.append([cues, Paragraph(script_html, body_style)])
 
-    table = Table(rows, colWidths=[130, 400], repeatRows=1)
-    table.setStyle(TableStyle([
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e3f2fd")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        # Keep each section row intact (no splitting mid-paragraph where possible).
-        ("NOSPLIT", (0, 1), (-1, -1)),
-    ]))
-    story.append(table)
+        table = Table(rows, colWidths=[130, 400], repeatRows=1)
+        table.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e3f2fd")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            # Keep the current section's row intact.
+            ("NOSPLIT", (0, 1), (-1, -1)),
+        ]))
+        story.append(table)
+        story.append(Paragraph("", body_style))  # spacer between sections
+        rows = rows[:1]  # retain header row for the next section
     doc.build(story)
     return buf.getvalue()
 
