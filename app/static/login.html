@@ -1,92 +1,148 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Sign In — Emcee Protocol Script System</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<style>
-  .slider { transition: transform 0.3s ease; }
-  .slide-btn { transition: all 0.2s ease; }
-</style>
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyEmcee — Portal Login</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
+  colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'],'metric':['"JetBrains Mono"','sans-serif'] },
+  fontSize: { 'display-lg':['36px',{lineHeight:'44px',letterSpacing:'-0.5px',fontWeight:'600'}],'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'title-md':['16px',{lineHeight:'24px',fontWeight:'600'}],'body-lg':['16px',{lineHeight:'26px'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}] },
+  transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
+  transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
+} } };</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }</style>
 </head>
-<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+<body class="bg-canvas text-on-surface font-body antialiased">
+  <main class="min-h-screen w-full flex flex-col items-center justify-center px-6 py-12 bg-[radial-gradient(circle_at_50%_18%,rgba(197,160,89,0.10),transparent_58%)]">
+    <!-- Brand Wordmark -->
+    <div class="mb-8 text-center">
+      <h1 class="font-display text-display-lg text-on-surface tracking-tight">MyEmcee</h1>
+      <div class="mx-auto mt-2 h-0.5 w-16 rounded-full bg-gold"></div>
+    </div>
 
-<div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
-  <!-- 2-slide role switcher -->
-  <div class="relative bg-slate-900 p-6">
-    <div id="slideTrack" class="slider flex">
-      <div class="w-full shrink-0 text-center text-white">
-        <div class="text-4xl">🎤</div>
-        <h1 class="text-xl font-bold mt-2">Emcee Portal</h1>
-        <p class="text-sm text-slate-300">Receive invitations &amp; co-pilot your script</p>
+    <!-- Main Auth Card -->
+    <section class="w-full max-w-[460px] rounded-lg border border-border-hairline bg-surface shadow-xl overflow-hidden">
+      <!-- Dark Header Panel with 2-Slide Switcher -->
+      <div class="bg-podium text-on-podium px-8 pt-7 pb-6">
+        <div class="overflow-hidden">
+          <div id="portal-slides" class="flex w-[200%] transition-transform duration-slider-glide ease-slider-glide">
+            <div class="w-1/2 pr-4">
+              <div class="flex items-center gap-2.5 mb-2">
+                <span class="material-symbols-outlined text-gold text-[22px]" aria-hidden="true">mic</span>
+                <h2 class="font-headline text-headline-md text-on-podium">Emcee Portal</h2>
+              </div>
+              <p class="font-body text-body-sm text-on-podium/75">Receive invitations &amp; co-pilot your script</p>
+            </div>
+            <div class="w-1/2 pl-4">
+              <div class="flex items-center gap-2.5 mb-2">
+                <span class="material-symbols-outlined text-gold text-[22px]" aria-hidden="true">assignment</span>
+                <h2 class="font-headline text-headline-md text-on-podium">HOD Protocol Portal</h2>
+              </div>
+              <p class="font-body text-body-sm text-on-podium/75">Create events &amp; staff your emcees</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sleek Pill Toggle -->
+        <div class="relative mt-6 grid grid-cols-2 rounded-full bg-on-podium/10 p-1">
+          <div id="pill-highlight" class="absolute top-1 left-1 h-[calc(100%-8px)] w-[calc(50%-4px)] rounded-full bg-gold transition-transform duration-slider-glide ease-slider-glide"></div>
+          <button id="btn-emcee" type="button" class="relative z-10 rounded-full py-2 font-label text-label-md text-podium transition-colors duration-state-change">Emcee</button>
+          <button id="btn-hod" type="button" class="relative z-10 rounded-full py-2 font-label text-label-md text-on-podium/80 transition-colors duration-state-change">Protocol Lead</button>
+        </div>
       </div>
-      <div class="w-full shrink-0 text-center text-white">
-        <div class="text-4xl">📋</div>
-        <h1 class="text-xl font-bold mt-2">HOD Protocol Portal</h1>
-        <p class="text-sm text-slate-300">Create events &amp; staff your emcees</p>
+
+      <!-- White Body Section -->
+      <div class="p-8 bg-surface">
+        <form class="flex flex-col gap-4" onsubmit="return false;">
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">Username</span>
+            <input id="username" type="text" placeholder="Enter your username" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface">Password</span>
+            <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+          </label>
+
+          <!-- Inline Portal-Aware Error Alert -->
+          <div id="err" role="alert" class="hidden flex items-start gap-2.5 rounded border border-error-text/20 bg-error-surface px-3.5 py-2.5 text-error-text">
+            <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">error</span>
+            <p id="errText" class="font-body text-body-sm"></p>
+          </div>
+
+          <button id="signIn" type="submit" class="mt-1 w-full inline-flex items-center justify-center rounded bg-primary px-5 py-2.5 text-on-primary shadow-sm transition-all duration-state-change ease-state-change hover:-translate-y-0.5 hover:bg-primary-hover">
+            <span class="font-label text-label-lg">Sign In</span>
+          </button>
+        </form>
+
+        <div class="my-6 flex items-center gap-3">
+          <div class="h-px flex-1 bg-border-hairline"></div>
+          <span class="font-body text-body-sm text-on-surface-muted">or continue with</span>
+          <div class="h-px flex-1 bg-border-hairline"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" class="social inline-flex items-center justify-center gap-2 rounded border border-border-hairline bg-surface px-4 py-2.5 text-on-surface hover:bg-canvas">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"></path></svg>
+            <span class="font-label text-label-md">Google</span>
+          </button>
+          <button type="button" class="social inline-flex items-center justify-center gap-2 rounded border border-border-hairline bg-surface px-4 py-2.5 text-on-surface hover:bg-canvas">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"></path></svg>
+            <span class="font-label text-label-md">Apple</span>
+          </button>
+        </div>
+
+        <footer class="mt-6 border-t border-border-hairline pt-4 text-center">
+          <p class="font-mono text-mono-sm text-on-surface-muted leading-relaxed">hod_amirul, hod_sarah, emcee_farah, emcee_daniel, emcee_aisyah • Password: pass123</p>
+        </footer>
       </div>
-    </div>
-    <div class="flex justify-center gap-2 mt-4">
-      <button id="slideEmcee" class="slide-btn px-4 py-1.5 rounded-full text-sm font-semibold bg-white text-slate-900">Emcee</button>
-      <button id="slideHod" class="slide-btn px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">HOD Protocol</button>
-    </div>
-  </div>
+    </section>
+  </main>
 
-  <div class="p-6 space-y-4">
-    <div>
-      <label class="text-sm font-semibold text-slate-600">Username</label>
-      <input id="username" class="w-full border rounded-lg p-2.5 mt-1" placeholder="e.g. hod_amirul / emcee_farah">
-    </div>
-    <div>
-      <label class="text-sm font-semibold text-slate-600">Password</label>
-      <input id="password" type="password" class="w-full border rounded-lg p-2.5 mt-1" placeholder="pass123">
-    </div>
-    <button id="signIn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg">Sign In</button>
-    <p id="err" class="text-sm text-red-600 hidden"></p>
+  <script>
+    let ROLE = "emcee";
+    function switchPortal(portal) {
+      ROLE = portal;
+      const slides = document.getElementById('portal-slides');
+      const pill = document.getElementById('pill-highlight');
+      const btnEmcee = document.getElementById('btn-emcee');
+      const btnHod = document.getElementById('btn-hod');
+      document.getElementById('err').classList.add('hidden');
+      if (portal === 'hod') {
+        slides.style.transform = 'translateX(-50%)';
+        pill.style.transform = 'translateX(100%)';
+        btnHod.classList.remove('text-on-podium/80'); btnHod.classList.add('text-podium');
+        btnEmcee.classList.remove('text-podium'); btnEmcee.classList.add('text-on-podium/80');
+      } else {
+        slides.style.transform = 'translateX(0%)';
+        pill.style.transform = 'translateX(0%)';
+        btnEmcee.classList.remove('text-on-podium/80'); btnEmcee.classList.add('text-podium');
+        btnHod.classList.remove('text-podium'); btnHod.classList.add('text-on-podium/80');
+      }
+    }
+    document.getElementById('btn-emcee').onclick = () => switchPortal('emcee');
+    document.getElementById('btn-hod').onclick = () => switchPortal('hod');
 
-    <div class="flex items-center gap-3 text-xs text-slate-400">
-      <span class="flex-1 border-t"></span>or continue with<span class="flex-1 border-t"></span>
-    </div>
-    <div class="grid grid-cols-2 gap-2">
-      <button class="social border rounded-lg py-2 text-sm font-semibold hover:bg-slate-50">🔵 Google</button>
-      <button class="social border rounded-lg py-2 text-sm font-semibold hover:bg-slate-50"> Apple</button>
-    </div>
-
-    <p class="text-xs text-slate-400 text-center pt-2">Demo accounts — HODs: <code>hod_amirul</code>, <code>hod_sarah</code> · Emcees: <code>emcee_farah</code>, <code>emcee_daniel</code>, <code>emcee_aisyah</code> · password: <code>pass123</code></p>
-  </div>
-</div>
-
-<script>
-const $ = (id) => document.getElementById(id);
-let ROLE = "emcee"; // slide 1 default
-
-function setSlide(role) {
-  ROLE = role;
-  $("slideTrack").style.transform = role === "emcee" ? "translateX(0)" : "translateX(-100%)";
-  const on = "slide-btn px-4 py-1.5 rounded-full text-sm font-semibold bg-white text-slate-900";
-  const off = "slide-btn px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white";
-  $("slideEmcee").className = role === "emcee" ? on : off;
-  $("slideHod").className = role === "hod" ? on : off;
-}
-$("slideEmcee").onclick = () => setSlide("emcee");
-$("slideHod").onclick = () => setSlide("hod");
-
-function showErr(msg) { $("err").textContent = msg; $("err").classList.remove("hidden"); }
-
-$("signIn").onclick = async () => {
-  $("err").classList.add("hidden");
-  const res = await fetch("/api/auth/login", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: $("username").value.trim(), password: $("password").value, role: ROLE }),
-  });
-  if (!res.ok) { const e = await res.json().catch(()=>({detail:"Sign in failed"})); return showErr(e.detail || "Sign in failed"); }
-  const user = await res.json();
-  sessionStorage.setItem("user", JSON.stringify(user));
-  location.href = user.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
-};
-document.querySelectorAll(".social").forEach(b => b.onclick = () =>
-  showErr("Social OAuth requires provider Client IDs in production — use seeded test credentials for demo."));
-$("password").addEventListener("keydown", e => { if (e.key === "Enter") $("signIn").click(); });
-</script>
-</body>
-</html>
+    function showErr(msg) {
+      document.getElementById('errText').textContent = msg;
+      document.getElementById('err').classList.remove('hidden');
+    }
+    document.getElementById('signIn').onclick = async () => {
+      document.getElementById('err').classList.add('hidden');
+      const res = await fetch("/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: document.getElementById('username').value.trim(),
+          password: document.getElementById('password').value, role: ROLE }),
+      });
+      if (!res.ok) { const e = await res.json().catch(() => ({ detail: "Sign in failed" })); return showErr(e.detail || "Sign in failed"); }
+      const user = await res.json();
+      sessionStorage.setItem("user", JSON.stringify(user));
+      location.href = user.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+    };
+    document.querySelectorAll(".social").forEach(b => b.onclick = () =>
+      showErr("Social OAuth requires provider Client IDs in production — use seeded test credentials for demo."));
+    document.getElementById('password').addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById('signIn').click(); });
+  </script>
+</body></html>

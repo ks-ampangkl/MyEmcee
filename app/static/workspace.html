@@ -1,163 +1,233 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Emcee Workspace</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-  .cue-badge { display:inline-block; background:#0d47a1; color:#fff; border-radius:6px;
-               padding:1px 8px; margin:2px 2px; font-size:0.8em; font-weight:600; }
-  .section-card.active { outline: 3px solid #2563eb; }
-  .diff-del { background:#fee2e2; }
-  .diff-ins { background:#dcfce7; }
-  body.stage-mode header, body.stage-mode #vipCard, body.stage-mode #chatPanel { display:none !important; }
-  body.stage-mode #mainPane { width:100% !important; }
-  body.stage-mode #stageExitBar { display:flex !important; }
-  .stage-card { font-size:22px; line-height:1.6; }
-</style>
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyEmcee — Shared Event Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
+  colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'],'metric':['"JetBrains Mono"','sans-serif'],'teleprompter':['"Plus Jakarta Sans"','sans-serif'] },
+  fontSize: { 'display-lg':['36px',{lineHeight:'44px',letterSpacing:'-0.5px',fontWeight:'600'}],'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'title-md':['16px',{lineHeight:'24px',fontWeight:'600'}],'body-lg':['16px',{lineHeight:'26px'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-md':['13px',{lineHeight:'18px',fontWeight:'500'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}],'metric-lg':['32px',{lineHeight:'38px',letterSpacing:'-0.5px',fontWeight:'600'}],'teleprompter':['26px',{lineHeight:'42px'}],'teleprompter-title':['30px',{lineHeight:'38px',letterSpacing:'-0.3px',fontWeight:'600'}] },
+  transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
+  transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
+} } };</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    body.stage-mode header, body.stage-mode #vipCard, body.stage-mode #chatPanel, body.stage-mode #setupPanel { display:none !important; }
+    body.stage-mode #mainPane { width:100% !important; max-width:960px; margin:0 auto; }
+    body.stage-mode .section-card { font-size:26px; line-height:42px; font-family:"Plus Jakarta Sans",sans-serif; }
+    body.stage-mode .section-card h3 { font-size:30px; line-height:38px; font-weight:600; }
+    body.stage-mode #stageExitBar { display:flex !important; }
+    .section-card.active { border-left:4px solid #1D4ED8; }
+  </style>
 </head>
-<body class="bg-slate-100 min-h-screen">
+<body class="bg-canvas text-on-surface font-body antialiased min-h-screen flex flex-col">
 
-<!-- ============ TOP HEADER BAR ============ -->
-<header class="bg-white shadow sticky top-0 z-40">
-  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4 flex-wrap">
-    <div class="flex-1 min-w-0">
-      <h1 id="eventTitle" class="text-xl font-bold truncate">Loading…</h1>
-      <div class="flex items-center gap-2 mt-1">
-        <span id="langPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
-        <span id="statusPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Idle</span>
+  <!-- ============ STAGE VIEW EXIT BAR ============ -->
+  <div id="stageExitBar" class="hidden sticky top-0 z-40 bg-podium text-on-podium border-b border-gold/30 px-8 py-4">
+    <div class="mx-auto max-w-[1320px] flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <span id="stageExitTitle" class="font-headline text-headline-md text-on-podium">—</span>
+        <span id="stageExitStatus" class="inline-flex items-center gap-1.5 rounded-full bg-confirmed-surface px-3 py-1 font-label text-label-sm text-confirmed-text">
+          <span class="h-1.5 w-1.5 rounded-full bg-confirmed-text animate-pulse"></span>Live
+        </span>
       </div>
-    </div>
-    <!-- Lifecycle stepper -->
-    <div class="flex items-center gap-1 text-sm">
-      <span data-step="Idle" class="step px-2 py-1 rounded">Idle</span>
-      <span class="text-slate-400">→</span>
-      <span data-step="Live" class="step px-2 py-1 rounded">Live</span>
-      <span class="text-slate-400">→</span>
-      <span data-step="Ended" class="step px-2 py-1 rounded">Ended</span>
-      <button id="advanceBtn" class="ml-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">Go Live</button>
-    </div>
-    <!-- Logged-in role badge (replaces Phase 1 manual toggle) -->
-    <div class="flex items-center gap-2">
-      <span id="roleBadge" class="text-sm font-bold px-3 py-1.5 rounded-lg bg-slate-800 text-white">—</span>
-      <a id="backBtn" href="/" class="text-sm bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg font-semibold">← Back to Dashboard</a>
-    </div>
-    <button id="stageViewBtn" class="hidden bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">🖥 Stage View</button>
-    <select id="exportSelect" class="text-sm border rounded-lg px-2 py-1.5">
-      <option value="">Export…</option>
-      <option value="docx">Script .docx</option>
-      <option value="pdf">Script .pdf</option>
-    </select>
-    <div id="postmortemTabWrap" class="hidden">
-      <button id="postmortemTab" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">Postmortem & Analytics</button>
-    </div>
-  </div>
-</header>
-
-<!-- ============ STAGE VIEW EXIT BAR (always visible in stage mode) ============ -->
-<div id="stageExitBar" class="hidden fixed top-0 inset-x-0 z-50 bg-slate-900 text-white items-center justify-between px-4 py-2">
-  <span class="text-sm font-semibold">🖥 Stage View — Emcee Teleprompter Mode</span>
-  <button id="stageExitBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg">✕ Exit Stage View</button>
-</div>
-
-<!-- ============ SETUP PANEL (Idle, no sections yet) ============ -->
-<section id="setupPanel" class="max-w-3xl mx-auto my-8 bg-white rounded-2xl shadow p-6 hidden">
-  <h2 class="text-lg font-bold mb-2">1. Attach Documents</h2>
-  <p class="text-sm text-slate-500 mb-3">Upload .pdf or .docx files and tag each with its protocol role.</p>
-  <div id="docRows" class="space-y-3 mb-3"></div>
-  <div class="flex gap-2">
-    <input type="file" id="docFile" accept=".pdf,.docx" class="border rounded p-2 text-sm">
-    <select id="docRole" class="border rounded p-2 text-sm">
-      <option>Running Order</option>
-      <option>VIP / Salutasi List</option>
-      <option>Draft Script</option>
-    </select>
-    <button id="addDocBtn" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold">Upload</button>
-  </div>
-  <ul id="docList" class="mt-3 text-sm text-slate-600 space-y-1"></ul>
-
-  <hr class="my-5">
-  <h2 class="text-lg font-bold mb-2">2. Generate Script</h2>
-  <p class="text-sm text-slate-500 mb-3">Grounded in vetted protocol references, strictly in the event's locked language.</p>
-  <button id="generateBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-semibold">✨ Generate Emcee Script</button>
-  <span id="generateStatus" class="ml-3 text-sm text-slate-500"></span>
-</section>
-
-<!-- ============ MAIN WORKSPACE ============ -->
-<div class="max-w-7xl mx-auto px-4 py-6 flex gap-6">
-  <!-- Left/main pane -->
-  <main id="mainPane" class="flex-1 min-w-0 space-y-4">
-    <div id="vipCard" class="bg-white rounded-2xl shadow p-4">
-      <button id="vipToggle" class="w-full flex justify-between items-center font-bold text-left">
-        <span>⭐ VIP & Salutasi Cheat-Sheet</span><span id="vipChev">▾</span>
+      <button id="stageExitBtn" type="button" class="inline-flex items-center gap-2 rounded border border-on-podium/25 bg-on-podium/10 px-4 py-2 font-label text-label-md text-on-podium transition-colors duration-state-change hover:bg-on-podium/20">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close_fullscreen</span>
+        <span>Exit Stage View</span>
       </button>
-      <div id="vipBody" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm"></div>
     </div>
-    <div id="sectionsList" class="space-y-3"></div>
-  </main>
+  </div>
 
-  <!-- Right side panel: chatbot -->
-  <aside id="chatPanel" class="w-[30%] max-w-md shrink-0">
-    <div class="bg-white rounded-2xl shadow flex flex-col h-[75vh] sticky top-24">
-      <div class="p-4 border-b">
-        <h2 class="font-bold">Co-Pilot</h2>
-        <p id="chatTargetBanner" class="text-xs bg-blue-50 text-blue-700 rounded px-2 py-1 mt-2">Select a section card to target the Co-Pilot.</p>
+  <!-- ============ TOP HEADER BAR ============ -->
+  <header class="sticky top-0 z-30 border-b border-border-hairline bg-surface/95 px-4 py-3 backdrop-blur-md">
+    <div class="flex items-center justify-between gap-3">
+      <!-- Left: Event Title, Locked Language, Status -->
+      <div class="flex items-center gap-2 min-w-0">
+        <h1 id="eventTitle" class="font-headline text-headline-sm text-on-surface shrink-0">Loading…</h1>
+        <span id="langPill" class="rounded-full border border-border-hairline bg-canvas px-2 py-0.5 font-mono text-mono-sm text-on-surface shrink-0"></span>
+        <span id="statusPill" class="inline-flex items-center gap-1 rounded-full bg-idle-surface px-2 py-0.5 font-label text-label-sm text-idle-text shrink-0">Idle</span>
       </div>
-      <div id="chatHistory" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm"></div>
-      <div id="pendingWrap" class="hidden border-t px-4 py-2 max-h-52 overflow-y-auto">
-        <div id="pendingList" class="text-sm"></div>
+
+      <!-- Center: Stage Stepper + HOD Advance Button -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="inline-flex items-center gap-1 rounded-full border border-border-hairline bg-canvas p-0.5">
+          <span data-step="Idle" class="step rounded-full px-2.5 py-1 font-label text-label-sm text-on-surface-muted">Idle</span>
+          <span class="text-on-surface-muted" aria-hidden="true">→</span>
+          <span data-step="Live" class="step rounded-full px-2.5 py-1 font-label text-label-sm text-on-surface-muted">Live</span>
+          <span class="text-on-surface-muted" aria-hidden="true">→</span>
+          <span data-step="Ended" class="step rounded-full px-2.5 py-1 font-label text-label-sm text-on-surface-muted">Ended</span>
+        </div>
+        <button id="advanceBtn" type="button" class="hidden shrink-0 rounded bg-podium px-3 py-1.5 font-label text-label-sm text-on-podium transition-colors duration-state-change hover:bg-on-surface">Go Live</button>
       </div>
-      <div id="diffCard" class="hidden border-t p-4 space-y-2">
-        <p class="text-xs font-bold text-slate-500">REVISION DIFF</p>
-        <div class="text-xs max-h-32 overflow-y-auto whitespace-pre-wrap diff-del p-2 rounded" id="diffBefore"></div>
-        <div class="text-xs max-h-48 overflow-y-auto whitespace-pre-wrap diff-ins p-2 rounded" id="diffAfter"></div>
-        <div class="flex gap-2">
-          <button id="applyBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg">Confirm & Apply</button>
-          <button id="discardBtn" class="flex-1 bg-slate-300 hover:bg-slate-400 text-slate-800 font-semibold py-2 rounded-lg">Discard</button>
+
+      <!-- Right: Role Badge, Back Link, Stage View, Export, Postmortem -->
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="roleBadge" class="rounded-full border border-border-hairline bg-canvas px-2.5 py-1 font-label text-label-sm text-on-surface shrink-0">—</span>
+        <a id="backBtn" href="/" class="px-1.5 py-1 font-label text-label-sm text-on-surface-muted hover:text-on-surface shrink-0">← Back to Dashboard</a>
+        <button id="stageViewBtn" type="button" class="hidden shrink-0 inline-flex items-center gap-1 rounded border border-border-hairline bg-surface px-2.5 py-1.5 font-label text-label-sm text-on-surface transition-colors duration-state-change hover:bg-canvas">
+          <span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">desktop_windows</span>
+          <span>Stage View</span>
+        </button>
+        <select id="exportSelect" class="shrink-0 rounded border border-border-hairline bg-surface px-2.5 py-1.5 font-label text-label-sm text-on-surface cursor-pointer">
+          <option value="">Export</option>
+          <option value="docx">Script .docx</option>
+          <option value="pdf">Script .pdf</option>
+        </select>
+        <div id="postmortemTabWrap" class="hidden shrink-0">
+          <button id="postmortemTab" type="button" class="inline-flex items-center gap-1 rounded border border-gold-border bg-gold-surface px-2.5 py-1.5 font-label text-label-sm text-on-surface transition-colors duration-state-change hover:bg-gold/20">
+            <span class="material-symbols-outlined text-[15px] text-gold" aria-hidden="true">analytics</span>
+            <span>Postmortem &amp; Analytics</span>
+          </button>
         </div>
       </div>
-      <div class="p-3 border-t flex gap-2 items-center">
-        <button id="micBtn" class="bg-slate-100 hover:bg-slate-200 border rounded-lg px-3 py-2" title="Voice instruction">🎤</button>
-        <input id="chatInput" class="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="Instruction for the targeted section…">
-        <button id="sendBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">Send</button>
-      </div>
     </div>
-  </aside>
-</div>
+  </header>
 
-<!-- ============ POSTMORTEM MODAL ============ -->
-<div id="postmortemModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
-    <div class="flex justify-between items-center">
-      <h2 class="text-xl font-bold">Postmortem & Analytics</h2>
-      <button id="pmClose" class="text-slate-500 text-2xl leading-none">×</button>
-    </div>
-    <div id="pmMetrics" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
-    <div id="pmBody" class="text-sm space-y-3"></div>
-    <div class="flex gap-2">
-      <select id="pmExport" class="border rounded px-2 py-1.5 text-sm">
-        <option value="docx">Postmortem .docx</option>
-        <option value="pdf">Postmortem .pdf</option>
-      </select>
-      <button id="pmExportBtn" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-semibold">Download</button>
-    </div>
+  <!-- ============ SPLIT BODY (70 / 30) ============ -->
+  <div class="flex-1 grid grid-cols-10">
+    <!-- LEFT MAIN PANE (~70%) -->
+    <main id="mainPane" class="col-span-7 bg-canvas p-6 flex flex-col gap-5">
+
+      <!-- Setup Panel (Idle, no script yet) -->
+      <section id="setupPanel" class="hidden rounded-lg border border-border-hairline bg-surface p-8 shadow-sm flex flex-col gap-7 w-full max-w-[760px] mx-auto">
+        <div>
+          <h2 class="font-headline text-headline-lg text-on-surface">Initialize Event Script</h2>
+          <p class="mt-1 font-body text-body-md text-on-surface-muted">Attach source documents to generate a protocol-grounded script</p>
+        </div>
+        <div class="rounded-lg border border-dashed border-border-hairline bg-canvas/70 p-8 flex flex-col items-center justify-center gap-4 text-center transition-colors duration-state-change hover:border-primary/50">
+          <div class="inline-flex h-12 w-12 items-center justify-center rounded-full border border-border-hairline bg-surface text-primary">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">upload_file</span>
+          </div>
+          <div>
+            <p class="font-body text-body-md font-semibold text-on-surface">Attach protocol documents (.pdf / .docx)</p>
+            <p class="mt-1 font-body text-body-sm text-on-surface-muted">Tag each file with its protocol role before uploading</p>
+          </div>
+          <div class="flex items-center gap-3 mt-1">
+            <input id="docFile" type="file" accept=".pdf,.docx" class="rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-sm file:mr-3 file:rounded file:border-0 file:bg-canvas file:px-3 file:py-1.5 file:font-label file:text-label-md file:text-on-surface hover:file:bg-border-hairline">
+            <select id="docRole" aria-label="Document Role" class="rounded border border-border-hairline bg-surface px-3.5 py-2 font-body text-body-sm text-on-surface focus:border-primary focus:outline-none">
+              <option>Running Order</option>
+              <option>VIP &amp; Salutasi List</option>
+              <option>Draft Script</option>
+            </select>
+            <button id="addDocBtn" type="button" class="rounded border border-border-hairline bg-surface px-4 py-2 font-label text-label-md text-on-surface hover:bg-canvas transition-colors">Upload</button>
+          </div>
+        </div>
+        <div class="flex flex-col gap-3">
+          <span class="font-label text-label-md text-on-surface-muted">Attached Source Documents (<span id="docCount">0</span>)</span>
+          <ul id="docList" class="flex flex-col gap-3"></ul>
+        </div>
+        <button id="generateBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded bg-primary px-6 py-3.5 text-on-primary shadow-md transition-all duration-state-change ease-state-change hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">auto_awesome</span>
+          <span class="font-label text-label-lg">Generate Emcee Script</span>
+        </button>
+        <p id="generateStatus" class="font-body text-body-sm text-on-surface-muted text-center"></p>
+      </section>
+
+      <!-- VIP & Salutasi Cheat-Sheet -->
+      <section id="vipCard" class="rounded-md border border-gold-border bg-gold-surface p-5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-gold text-[20px]" aria-hidden="true">verified</span>
+            <h2 class="font-headline text-headline-sm text-on-surface">VIP &amp; Salutasi Cheat-Sheet</h2>
+          </div>
+          <button id="vipToggle" type="button" class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-muted hover:text-on-surface">
+            <span id="vip-toggle-label">Collapse</span>
+            <span class="material-symbols-outlined text-[18px]" id="vipChev" aria-hidden="true">expand_less</span>
+          </button>
+        </div>
+        <div id="vipBody" class="mt-4 grid grid-cols-3 gap-4 border-t border-gold-border pt-4"></div>
+      </section>
+
+      <!-- Script Section Cards -->
+      <div id="sectionsList" class="flex flex-col gap-5"></div>
+    </main>
+
+    <!-- RIGHT CO-PILOT PANEL (~30%) -->
+    <aside id="chatPanel" class="col-span-3 border-l border-border-hairline bg-surface flex flex-col">
+      <!-- Target Banner -->
+      <div class="border-b border-border-hairline bg-canvas px-5 py-3.5">
+        <p id="chatTargetBanner" class="font-label text-label-md text-primary">Select a section to target the Co-Pilot</p>
+      </div>
+
+      <!-- Chat & Diff Stream -->
+      <div id="chatHistory" class="flex-1 p-5 flex flex-col gap-4 overflow-y-auto"></div>
+
+      <!-- Diff Card -->
+      <div id="diffCard" class="hidden border-t border-border-hairline bg-canvas p-5 flex flex-col gap-3">
+        <p class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Proposed Revision</p>
+        <div id="diffBefore" class="rounded bg-error-surface/70 px-3 py-2 font-body text-body-sm text-error-text line-through max-h-32 overflow-y-auto whitespace-pre-wrap"></div>
+        <div id="diffAfter" class="rounded bg-confirmed-surface px-3 py-2 font-body text-body-sm text-confirmed-text max-h-48 overflow-y-auto whitespace-pre-wrap"></div>
+        <div class="flex items-center gap-2 pt-1">
+          <button id="applyBtn" type="button" class="flex-1 rounded bg-primary px-3 py-1.5 font-label text-label-sm text-on-primary hover:bg-primary-hover transition-colors duration-state-change">Confirm &amp; Apply</button>
+          <button id="discardBtn" type="button" class="rounded border border-border-hairline bg-surface px-3 py-1.5 font-label text-label-sm text-on-surface-muted hover:bg-surface/50">Discard</button>
+        </div>
+      </div>
+
+      <!-- Pending Approvals -->
+      <div id="pendingWrap" class="hidden border-t border-border-hairline bg-canvas p-5 max-h-64 overflow-y-auto">
+        <div id="pendingList" class="flex flex-col gap-3"></div>
+      </div>
+
+      <!-- Input Composer -->
+      <div class="border-t border-border-hairline bg-surface p-4 flex flex-col gap-3">
+        <div id="pendingSlot"></div>
+        <div class="flex items-center gap-2">
+          <input id="chatInput" type="text" placeholder="Instruct Co-Pilot to adjust tone or cues..." class="flex-1 rounded-full border border-border-hairline bg-canvas px-4 py-2 font-body text-body-sm placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <button id="micBtn" type="button" aria-label="Voice input" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-hairline bg-surface text-on-surface-muted hover:bg-canvas hover:text-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+          </button>
+          <button id="sendBtn" type="button" aria-label="Send instruction" class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          </button>
+        </div>
+      </div>
+    </aside>
   </div>
-</div>
+
+  <!-- ============ POSTMORTEM MODAL ============ -->
+  <div id="postmortemModal" class="hidden fixed inset-0 z-50 bg-podium/60 backdrop-blur-sm flex items-center justify-center p-8">
+    <section role="dialog" aria-modal="true" class="w-full max-w-[1100px] max-h-[90vh] rounded-lg border border-border-hairline bg-surface shadow-2xl overflow-hidden flex flex-col">
+      <header class="flex items-center justify-between gap-4 border-b border-border-hairline bg-surface px-8 py-5">
+        <div>
+          <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Event Postmortem &amp; Analytics Report</span>
+          <h1 id="pmTitle" class="font-headline text-headline-lg text-on-surface">—</h1>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2">
+            <select id="pmExport" class="rounded border border-border-hairline bg-surface px-3 py-2 font-label text-label-md text-on-surface">
+              <option value="docx">.docx</option>
+              <option value="pdf">.pdf</option>
+            </select>
+            <button id="pmExportBtn" type="button" class="inline-flex items-center gap-2 rounded border border-border-hairline bg-surface px-4 py-2 font-label text-label-md text-on-surface transition-colors duration-state-change hover:bg-canvas">
+              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">download</span>
+              <span>Export Postmortem</span>
+            </button>
+          </div>
+          <button id="pmClose" type="button" aria-label="Close modal" class="inline-flex h-9 w-9 items-center justify-center rounded border border-border-hairline bg-surface text-on-surface-muted hover:bg-canvas hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </header>
+      <div class="p-8 flex flex-col gap-8 bg-canvas/40 overflow-y-auto">
+        <div id="pmMetrics" class="grid grid-cols-4 gap-5 items-stretch"></div>
+        <div id="pmBody" class="flex flex-col gap-8"></div>
+      </div>
+    </section>
+  </div>
 
 <script>
 const eventId = location.pathname.split("/")[2];
-const API = "";
-// Phase 2: role comes from the login session (hod | emcee); hod maps to 'protocol'.
 const USER = JSON.parse(sessionStorage.getItem("user") || "null");
 if (!USER) location.href = "/login";
 const ROLE = USER.role === "hod" ? "protocol" : "emcee";
-let CONFIG = null, EVENT = null, SECTIONS = [], TARGET_ID = null,
-    PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [],
-    PENDING_EDITS = [];
+let EVENT = null, SECTIONS = [], TARGET_ID = null, PENDING = null,
+    RECORDING = false, MEDIA = null, CHUNKS = [], REC = null, PENDING_EDITS = [];
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const api = async (path, opts={}) => {
   const res = await fetch("/api" + path, { headers: {"Content-Type":"application/json"}, ...opts });
   if (!res.ok) { const e = await res.json().catch(()=>({detail:res.statusText})); throw new Error(e.detail || res.statusText); }
@@ -165,13 +235,12 @@ const api = async (path, opts={}) => {
 };
 
 // ---------- realtime
-let realtimeChannel = null;
 async function initRealtime() {
-  CONFIG = await api("/config");
-  const sb = supabase.createClient(CONFIG.supabase_url, CONFIG.supabase_anon_key);
-  realtimeChannel = sb.channel("event-" + eventId)
+  const cfg = await api("/config");
+  const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
+  sb.channel("event-" + eventId)
     .on("postgres_changes", { event: "*", schema: "public", table: "script_sections",
-        filter: "event_id=eq." + eventId }, () => loadSections(true))
+        filter: "event_id=eq." + eventId }, () => loadSections())
     .on("postgres_changes", { event: "*", schema: "public", table: "edit_proposals",
         filter: "event_id=eq." + eventId }, () => { loadPending(); chatMsg("Pending approvals updated.", false); })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
@@ -179,65 +248,70 @@ async function initRealtime() {
     .subscribe();
 }
 
-// ---------- rendering
-async function loadEvent() {
-  const evts = await (await fetch(API + "/api/events/" + eventId)).json().catch(()=>null);
-  EVENT = evts;
-}
+// ---------- header / rendering
+async function loadEvent() { EVENT = await api(`/events/${eventId}`).catch(() => null); }
 function renderHeader() {
   $("eventTitle").textContent = EVENT.title;
   $("langPill").textContent = EVENT.language;
-  $("statusPill").textContent = EVENT.status;
+  const isLive = EVENT.status === "Live";
+  $("statusPill").className = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-label text-label-sm shrink-0 "
+    + (isLive ? "bg-confirmed-surface text-confirmed-text" : "bg-idle-surface text-idle-text");
+  $("statusPill").innerHTML = (isLive ? '<span class="h-1.5 w-1.5 rounded-full bg-confirmed-text animate-pulse"></span>' : "") + esc(EVENT.status);
   document.querySelectorAll(".step").forEach(el => {
     const on = el.dataset.step === EVENT.status;
-    el.className = "step px-2 py-1 rounded " + (on ? "bg-blue-600 text-white font-bold" : "text-slate-500");
+    el.className = "step rounded-full px-2.5 py-1 font-label text-label-sm "
+      + (on ? (on && EVENT.status === "Live" ? "bg-confirmed-surface text-confirmed-text" : "bg-surface text-on-surface shadow-sm") : "text-on-surface-muted");
   });
   $("postmortemTabWrap").classList.toggle("hidden", EVENT.status !== "Ended");
   const btn = $("advanceBtn");
-  // Stage stepper is interactive for HOD only; emcees see a read-only indicator.
   if (USER.role === "hod") {
     if (EVENT.status === "Idle") { btn.textContent = "Go Live"; btn.classList.remove("hidden"); }
-    else if (EVENT.status === "Live") { btn.textContent = "End Event"; }
-    else { btn.classList.add("hidden"); }
-  } else {
-    btn.classList.add("hidden");
-  }
+    else if (EVENT.status === "Live") { btn.textContent = "End Event"; btn.classList.remove("hidden"); }
+    else btn.classList.add("hidden");
+  } else btn.classList.add("hidden");
+  $("roleBadge").textContent = USER.role === "hod" ? "HOD Protocol" : "Emcee";
+  $("backBtn").href = USER.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+  $("stageViewBtn").classList.toggle("hidden", ROLE !== "emcee");
+  if (ROLE !== "emcee") exitStageView();
+  $("stageExitTitle").textContent = EVENT.title;
   renderRoleLocks();
 }
 function renderRoleLocks() {
   const emcee = ROLE === "emcee";
-  // Chatbot visible to both roles; VIP card HOD-only.
-  $("chatPanel").classList.toggle("hidden", document.body.classList.contains("stage-mode"));
   $("vipCard").classList.toggle("hidden", emcee);
   $("setupPanel").classList.toggle("hidden", !(EVENT.status === "Idle" && SECTIONS.length === 0));
-  $("roleBadge").textContent = USER.role === "hod" ? "HOD Protocol" : "Emcee";
-  $("backBtn").href = USER.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
-  // Stage View is an emcee-only tool.
-  $("stageViewBtn").classList.toggle("hidden", !emcee);
-  if (!emcee) exitStageView();
 }
-function scriptHtml(body) {
+function cueHtml(body) {
   return body.split(/(\[[^\[\]]+\])/g).map(f =>
-    /^\[[^\[\]]+\]$/.test(f) ? `<span class="cue-badge">${esc(f)}</span>` : esc(f)
-  ).join("");
+    /^\[[^\[\]]+\]$/.test(f)
+      ? `<span class="inline-flex items-center rounded-full bg-cue-surface px-2.5 py-0.5 font-label text-label-sm text-cue-text align-middle mr-1.5">${esc(f)}</span>`
+      : esc(f)).join("");
 }
-const esc = (s) => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function renderSections() {
   const list = $("sectionsList"); list.innerHTML = "";
-  if (!SECTIONS.length) { list.innerHTML = ""; return; }
+  if (!SECTIONS.length && EVENT.status !== "Idle") {
+    list.innerHTML = '<p class="font-body text-body-md text-on-surface-muted">No script sections yet.</p>';
+  }
   const canEdit = EVENT.status !== "Ended" && !(EVENT.status === "Live" && ROLE === "emcee");
   SECTIONS.forEach((s, i) => {
-    const card = document.createElement("div");
-    card.className = "section-card bg-white rounded-2xl shadow p-4 cursor-pointer" + (s.id === TARGET_ID ? " active" : "");
+    const active = s.id === TARGET_ID;
+    const timeCls = active ? "bg-cue-surface text-cue-text" : "bg-idle-surface text-idle-text";
+    const card = document.createElement("article");
+    card.className = "section-card rounded-md border border-border-hairline bg-surface p-5 shadow-sm transition-all duration-state-change cursor-pointer hover:shadow-md"
+      + (active ? " active" : "");
     card.innerHTML = `
-      <div class="flex items-center gap-2 flex-wrap">
-        <span class="bg-slate-800 text-white text-xs font-bold px-2 py-1 rounded">${esc(s.scheduled_time)}</span>
-        <h3 class="font-bold flex-1">${esc(s.title)}</h3>
-        ${canEdit ? `<button class="up-btn text-xs px-2 py-1 border rounded" ${i===0?"disabled":""}>↑</button>
-                     <button class="down-btn text-xs px-2 py-1 border rounded" ${i===SECTIONS.length-1?"disabled":""}>↓</button>
-                     ${EVENT.status === "Idle" ? `<button class="del-btn text-xs px-2 py-1 border rounded text-red-600">Delete</button>` : ""}` : ""}
-      </div>
-      <p class="mt-2 text-slate-800 whitespace-pre-wrap">${scriptHtml(s.script_body)}</p>`;
+      <header class="mb-3 flex items-center justify-between gap-4 border-b border-border-hairline pb-3">
+        <div class="flex items-center gap-3">
+          <span class="rounded px-2.5 py-1 font-mono text-mono-sm tabular-nums ${timeCls}">${esc(s.scheduled_time)}</span>
+          <h3 class="font-body text-title-md text-on-surface">${esc(s.title)}</h3>
+        </div>
+        ${canEdit ? `<div class="flex items-center gap-1.5">
+          <button class="up-btn inline-flex h-7 w-7 items-center justify-center rounded border border-border-hairline bg-surface text-on-surface-muted hover:bg-canvas hover:text-on-surface" ${i===0?"disabled":""} aria-label="Move up"><span class="material-symbols-outlined text-[16px]">arrow_upward</span></button>
+          <button class="down-btn inline-flex h-7 w-7 items-center justify-center rounded border border-border-hairline bg-surface text-on-surface-muted hover:bg-canvas hover:text-on-surface" ${i===SECTIONS.length-1?"disabled":""} aria-label="Move down"><span class="material-symbols-outlined text-[16px]">arrow_downward</span></button>
+          ${EVENT.status === "Idle" ? `<button class="del-btn inline-flex h-7 w-7 items-center justify-center rounded border border-border-hairline bg-surface text-on-surface-muted hover:bg-error-surface hover:text-error-text" aria-label="Delete"><span class="material-symbols-outlined text-[16px]">delete</span></button>` : ""}
+        </div>` : ""}
+      </header>
+      <div class="flex flex-col gap-3 font-body text-body-lg text-on-surface leading-relaxed"><p>${cueHtml(s.script_body)}</p></div>`;
     card.addEventListener("click", (e) => {
       if (e.target.closest("button")) return;
       TARGET_ID = s.id; renderSections(); renderChatTarget();
@@ -251,22 +325,23 @@ function renderSections() {
 }
 function renderVip() {
   const vips = (EVENT && EVENT.vip_summary) || [];
-  $("vipBody").innerHTML = vips.length ? vips.map(v =>
-    `<div class="border rounded-lg p-2"><b>${esc(v.salutasi || "")}</b> ${esc(v.name || "[VERIFY VIP]")}
-     <span class="text-slate-500 text-xs"> — ${esc(v.title || "")}</span></div>`).join("")
-    : `<p class="text-slate-400 text-sm">No VIP data yet — generate the script.</p>`;
+  $("vipBody").innerHTML = vips.length ? vips.map((v, i) => `
+    <div>
+      <p class="font-label text-label-sm text-on-surface-muted">Seat ${i + 1}${v.title ? " • " + esc(v.title) : ""}</p>
+      <p class="mt-0.5 font-body text-body-md font-semibold text-on-surface">${esc(v.salutasi || "")} ${esc(v.name || "[VERIFY VIP]")}</p>
+    </div>`).join("")
+    : '<p class="font-body text-body-sm text-on-surface-muted col-span-3">No VIP data yet — generate the script.</p>';
 }
 function renderChatTarget() {
   const t = SECTIONS.find(s => s.id === TARGET_ID);
-  $("chatTargetBanner").textContent = t ? `Editing: ${t.scheduled_time} — ${t.title}` : "Select a section card to target the Co-Pilot.";
+  $("chatTargetBanner").textContent = t ? `Editing: ${t.scheduled_time} — ${t.title}` : "Select a section to target the Co-Pilot";
 }
 
 // ---------- data ops
 async function loadSections() {
   SECTIONS = await api(`/events/${eventId}/sections`).catch(() => []);
-  renderSections();
-  if (!TARGET_ID && SECTIONS.length) { TARGET_ID = SECTIONS[0].id; }
-  renderChatTarget();
+  if (!TARGET_ID && SECTIONS.length) TARGET_ID = SECTIONS[0].id;
+  renderSections(); renderChatTarget();
 }
 async function reorder(i, j) {
   if (j < 0 || j >= SECTIONS.length) return;
@@ -283,13 +358,18 @@ async function deleteSection(id) {
 }
 
 // ---------- documents + generation
-function renderDocs(docs) {
-  $("docList").innerHTML = docs.length ? docs.map(d =>
-    `<li>📄 <b>${esc(d.file_name)}</b> <span class="text-xs bg-slate-200 rounded px-1.5 py-0.5">${esc(d.doc_role)}</span></li>`).join("")
-    : "";
-}
 async function loadDocs() {
-  renderDocs(await api(`/events/${eventId}/documents`).catch(() => []));
+  const docs = await api(`/events/${eventId}/documents`).catch(() => []);
+  $("docCount").textContent = docs.length;
+  const colors = { "Running Order": "bg-cue-surface text-cue-text", "VIP & Salutasi List": "bg-gold-surface text-on-surface border border-gold-border", "Draft Script": "bg-idle-surface text-idle-text" };
+  $("docList").innerHTML = docs.map(d => `
+    <li class="flex items-center justify-between rounded border border-border-hairline bg-surface px-4 py-3">
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-primary text-[20px]" aria-hidden="true">description</span>
+        <span class="font-body text-body-md text-on-surface">${esc(d.file_name)}</span>
+      </div>
+      <span class="rounded-full px-3 py-1 font-label text-label-sm ${colors[d.doc_role] || colors["Draft Script"]}">${esc(d.doc_role)}</span>
+    </li>`).join("");
 }
 $("addDocBtn").onclick = async () => {
   const f = $("docFile").files[0];
@@ -313,16 +393,16 @@ $("generateBtn").onclick = async () => {
 $("advanceBtn").onclick = async () => {
   const next = EVENT.status === "Idle" ? "Live" : "Ended";
   if (EVENT.status === "Live" && !confirm("End the event? Script becomes read-only and Postmortem unlocks.")) return;
-  try { await api(`/events/${eventId}/status`, { method: "PATCH", body: JSON.stringify({ status: next, user_id: USER.user_id }) });
-        EVENT.status = next; renderHeader(); renderSections(); $("setupPanel").classList.add("hidden"); }
-  catch (e) { alert(e.message); }
+  try {
+    await api(`/events/${eventId}/status`, { method: "PATCH", body: JSON.stringify({ status: next, user_id: USER.user_id }) });
+    EVENT.status = next; renderHeader(); renderSections(); $("setupPanel").classList.add("hidden");
+  } catch (e) { alert(e.message); }
 };
 
 // ---------- stage view
 function exitStageView() {
   document.body.classList.remove("stage-mode");
   $("stageExitBar").classList.add("hidden");
-  $("stageViewBtn").textContent = "🖥 Stage View";
 }
 $("stageViewBtn").onclick = () => {
   document.body.classList.add("stage-mode");
@@ -331,20 +411,25 @@ $("stageViewBtn").onclick = () => {
 };
 $("stageExitBtn").onclick = exitStageView;
 $("vipToggle").onclick = () => {
-  const b = $("vipBody"); b.classList.toggle("hidden"); $("vipChev").textContent = b.classList.contains("hidden") ? "▸" : "▾";
+  const b = $("vipBody");
+  b.classList.toggle("hidden");
+  $("vip-toggle-label").textContent = b.classList.contains("hidden") ? "Expand" : "Collapse";
+  $("vipChev").textContent = b.classList.contains("hidden") ? "expand_more" : "expand_less";
 };
 
 // ---------- exports
 $("exportSelect").onchange = (e) => {
   if (!e.target.value) return;
-  window.open(`${API}/api/events/${eventId}/export/script?format=${e.target.value}`, "_blank");
+  window.open(`/api/events/${eventId}/export/script?format=${e.target.value}`, "_blank");
   e.target.value = "";
 };
 
 // ---------- chatbot + voice
 function chatMsg(text, mine) {
   const div = document.createElement("div");
-  div.className = "p-2 rounded-lg " + (mine ? "bg-blue-600 text-white ml-8" : "bg-slate-100 mr-8");
+  div.className = mine
+    ? "self-end max-w-[90%] rounded-lg bg-podium px-4 py-2.5 text-on-podium font-body text-body-sm"
+    : "self-start max-w-[95%] rounded-lg border border-border-hairline bg-canvas px-4 py-2.5 text-on-surface font-body text-body-sm";
   div.textContent = text;
   $("chatHistory").appendChild(div);
   $("chatHistory").scrollTop = $("chatHistory").scrollHeight;
@@ -378,17 +463,12 @@ $("applyBtn").onclick = async () => {
       proposed_by_id: USER.user_id, proposed_by_name: USER.full_name }),
   }).catch(e => alert(e.message));
   PENDING = null; $("diffCard").classList.add("hidden");
-  if (res && res.queued_for_approval) {
-    chatMsg("Sent to the HOD Protocol for approval — you'll see the outcome here.", false);
-  } else {
-    chatMsg("Change applied.", false);
-  }
-  await loadSections();
-  await loadPending();
+  chatMsg(res && res.queued_for_approval ? "Sent to the HOD Protocol for approval — you'll see the outcome here." : "Change applied.", false);
+  await loadSections(); await loadPending();
 };
 $("discardBtn").onclick = () => { PENDING = null; $("diffCard").classList.add("hidden"); chatMsg("Revision discarded.", false); };
 
-// ---------- live emcee edit requests -> HOD approval (edit_proposals)
+// ---------- live emcee edit requests -> HOD approval
 function renderPending() {
   const emcee = ROLE === "emcee";
   const items = PENDING_EDITS.filter(p => p.status === "Pending");
@@ -396,30 +476,32 @@ function renderPending() {
   let html = "";
   if (EVENT.status === "Live") {
     if (items.length) {
-      html += `<p class="text-xs font-bold text-slate-500 mt-2">LIVE EMCEE EDIT REQUEST (${items.length})</p>`;
       html += items.map(p => `
-        <div class="border rounded-lg p-2 mt-1 bg-amber-50 border-amber-300">
-          <b class="text-xs">${esc(p.section_title)}</b>
-          <span class="text-[10px] text-slate-500"> by ${esc(p.proposed_by_name)} (${esc(p.input_modality)})</span>
-          <p class="text-xs mt-1">${esc(p.instruction_summary)}</p>
-          <p class="text-xs mt-1 whitespace-pre-wrap diff-del rounded p-1 max-h-20 overflow-y-auto">${esc(p.before_text)}</p>
-          <p class="text-xs mt-1 whitespace-pre-wrap diff-ins rounded p-1 max-h-24 overflow-y-auto">${esc(p.proposed_text)}</p>
+        <div class="rounded-lg border border-pending-text/30 bg-pending-surface/60 p-4 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-sm text-pending-text uppercase tracking-wider">Live Emcee Edit Request</span>
+            <span class="font-label text-label-sm text-on-surface">${esc(p.proposed_by_name)} • ${esc(p.section_title)}</span>
+          </div>
+          <div class="rounded bg-surface/90 p-2.5 border border-border-hairline flex flex-col gap-1.5">
+            <p class="font-body text-body-sm text-on-surface-muted line-through">${esc(p.before_text)}</p>
+            <p class="font-body text-body-sm text-confirmed-text font-medium">${esc(p.proposed_text)}</p>
+          </div>
           ${!emcee ? `
-            <div class="flex gap-1 mt-1">
-              <button class="approve-btn flex-1 bg-emerald-600 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Approve & Commit</button>
-              <button class="reject-btn flex-1 bg-red-500 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Reject</button>
-            </div>` : `<p class="text-[10px] text-slate-500 mt-1">Awaiting HOD Protocol decision…</p>`}
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button class="approve-btn rounded bg-confirmed-text px-3 py-1.5 font-label text-label-sm text-on-primary hover:opacity-90 transition-opacity" data-id="${p.id}">Approve &amp; Commit</button>
+              <button class="reject-btn rounded border border-error-text/30 bg-error-surface px-3 py-1.5 font-label text-label-sm text-error-text hover:bg-error-text hover:text-on-primary transition-colors" data-id="${p.id}">Reject</button>
+            </div>` : `<p class="font-label text-label-sm text-on-surface-muted">Awaiting HOD Protocol decision…</p>`}
         </div>`).join("");
     } else if (emcee) {
-      html = `<p class="text-xs text-slate-400 mt-2">No changes awaiting approval.</p>`;
+      html = '<p class="font-body text-body-sm text-on-surface-muted">No changes awaiting approval.</p>';
     }
     if (decided.length) {
-      html += `<p class="text-xs font-bold text-slate-500 mt-2">RECENT DECISIONS</p>`;
-      html += decided.map(p => `<p class="text-xs mt-1">• ${esc(p.section_title)} — <b class="${p.status === "Approved" ? "text-emerald-700" : "text-red-600"}">${p.status}</b></p>`).join("");
+      html += `<p class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Recent Decisions</p>`;
+      html += decided.map(p => `<p class="font-body text-body-sm">• ${esc(p.section_title)} — <b class="${p.status === "Approved" ? "text-confirmed-text" : "text-error-text"}">${p.status}</b></p>`).join("");
     }
   }
   $("pendingList").innerHTML = html;
-  $("pendingWrap").classList.toggle("hidden", EVENT.status !== "Live" || document.body.classList.contains("stage-mode"));
+  $("pendingWrap").classList.toggle("hidden", EVENT.status !== "Live" || document.body.classList.contains("stage-mode") || !html);
   if (!emcee) {
     document.querySelectorAll(".approve-btn").forEach(b => b.onclick = () => decide(b.dataset.id, "approve"));
     document.querySelectorAll(".reject-btn").forEach(b => b.onclick = () => decide(b.dataset.id, "reject"));
@@ -430,14 +512,11 @@ async function loadPending() {
   renderPending();
 }
 async function decide(id, action) {
-  await api(`/proposals/${id}/resolve`, {
-    method: "POST", body: JSON.stringify({ action }),
-  }).catch(e => alert(e.message));
-  await loadPending();
-  await loadSections();
+  await api(`/proposals/${id}/resolve`, { method: "POST", body: JSON.stringify({ action }) }).catch(e => alert(e.message));
+  await loadPending(); await loadSections();
 }
 
-let REC = null;
+// ---------- voice
 $("micBtn").onclick = async () => {
   if (REC && REC.state === "recording") { REC.stop(); return; }
   try {
@@ -447,47 +526,73 @@ $("micBtn").onclick = async () => {
     REC.ondataavailable = (e) => CHUNKS.push(e.data);
     REC.onstop = async () => {
       MEDIA.getTracks().forEach(t => t.stop());
-      RECORDING = false; $("micBtn").textContent = "🎤"; $("micBtn").classList.remove("bg-red-200");
+      RECORDING = false;
+      $("micBtn").classList.remove("bg-error-surface", "text-error-text");
       const blob = new Blob(CHUNKS, { type: REC.mimeType || "audio/webm" });
       const fd = new FormData(); fd.append("file", blob, "voice.webm");
       chatMsg("Transcribing…", false);
       const r = await fetch("/api/transcribe", { method: "POST", body: fd });
       if (!r.ok) return chatMsg("Transcription failed.", false);
       const { transcript } = await r.json();
-      $("chatInput").value = ($("chatInput").value + " " + transcript).trim(); // audio discarded server-side
+      $("chatInput").value = ($("chatInput").value + " " + transcript).trim();
     };
     REC.start(); RECORDING = true;
-    $("micBtn").textContent = "⏹"; $("micBtn").classList.add("bg-red-200");
+    $("micBtn").classList.add("bg-error-surface", "text-error-text");
   } catch (e) { alert("Microphone unavailable: " + e.message); }
 };
 
-// ---------- postmortem
+// ---------- postmortem modal
 $("postmortemTab").onclick = async () => {
+  $("pmTitle").textContent = EVENT.title;
   const a = await api(`/events/${eventId}/analytics`).catch(e => { alert(e.message); return null; });
   if (!a) return;
-  const cards = [
-    ["Total Edits", a.total_edits], ["Idle Edits", a.idle_edits],
-    ["Live Edits", a.live_edits], ["% Script Modified", a.percentage_modified + "%"],
-  ];
-  $("pmMetrics").innerHTML = cards.map(([k, v]) =>
-    `<div class="bg-slate-100 rounded-xl p-3 text-center"><p class="text-2xl font-bold">${v}</p><p class="text-xs text-slate-500">${k}</p></div>`).join("");
-  const logRows = (logs) => logs.length ? logs.map(l =>
-    `<tr class="border-b"><td class="py-1 pr-2 text-xs">${esc(String(l.created_at).slice(0,16).replace("T"," "))}</td>
-     <td class="py-1 pr-2">${esc(l.section_title)}</td><td class="py-1 pr-2">${esc(l.input_modality)}</td>
-     <td class="py-1">${esc(l.instruction_summary)}</td></tr>`).join("") :
-    `<tr><td colspan="4" class="py-2 text-slate-400">None recorded.</td></tr>`;
-  $("pmBody").innerHTML = `
-    <p class="font-bold">Chapter 1: Pre-Event Script Adjustments (Idle Stage)</p>
-    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.idle_logs)}</tbody></table>
-    <p class="font-bold mt-4">Chapter 2: Live Stage Incidents</p>
-    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.live_logs)}</tbody></table>
-    <p class="font-bold mt-4">Chapter 3: AI Operational Review</p>
-    <p class="whitespace-pre-wrap">${esc(EVENT.postmortem_summary || "Generated when the event ends.")}</p>`;
+  const metric = (label, val, cls="text-on-surface") =>
+    `<div class="rounded-lg border border-border-hairline bg-surface p-5 flex flex-col gap-1">
+       <span class="font-label text-label-md text-on-surface-muted">${label}</span>
+       <span class="font-metric text-metric-lg tabular-nums ${cls}">${val}</span></div>`;
+  $("pmMetrics").innerHTML =
+    metric("Total Edits", a.total_edits) + metric("Idle Edits", a.idle_edits) +
+    metric("Live Edits", a.live_edits, "text-primary") + metric("% Script Modified", a.percentage_modified + "%", "text-confirmed-text");
+  const table = (title, chipLabel, chipCls, logs) => `
+    <section class="rounded-lg border border-border-hairline bg-surface overflow-hidden">
+      <div class="border-b border-border-hairline bg-canvas px-5 py-3 flex items-center justify-between">
+        <h2 class="font-headline text-headline-sm text-on-surface">${title}</h2>
+        <span class="rounded-full px-2.5 py-0.5 font-label text-label-sm ${chipCls}">${chipLabel}</span>
+      </div>
+      <table class="w-full text-left border-collapse">
+        <thead><tr class="border-b border-border-hairline text-on-surface-muted">
+          <th class="px-5 py-3 font-label text-label-sm uppercase">Time</th>
+          <th class="px-5 py-3 font-label text-label-sm uppercase">Section</th>
+          <th class="px-5 py-3 font-label text-label-sm uppercase">Role</th>
+          <th class="px-5 py-3 font-label text-label-sm uppercase">Before</th>
+          <th class="px-5 py-3 font-label text-label-sm uppercase">After</th>
+        </tr></thead>
+        <tbody class="divide-y divide-border-hairline font-body text-body-sm">
+          ${logs.length ? logs.map(l => `<tr>
+            <td class="px-5 py-3 font-mono text-mono-sm text-on-surface-muted tabular-nums">${esc(String(l.created_at).slice(0, 16).replace("T", " "))}</td>
+            <td class="px-5 py-3 font-semibold text-on-surface">${esc(l.section_title)}</td>
+            <td class="px-5 py-3 ${l.initiator_role === "emcee" ? "text-primary font-medium" : "text-on-surface-muted"}">${l.initiator_role === "emcee" ? "Emcee" : "HOD Protocol"}</td>
+            <td class="px-5 py-3 text-on-surface-muted line-through">${esc(l.before_text.slice(0, 80))}</td>
+            <td class="px-5 py-3 text-confirmed-text">${esc(l.after_text.slice(0, 80))}</td>
+          </tr>`).join("") : '<tr><td colspan="5" class="px-5 py-3 text-on-surface-muted">None recorded.</td></tr>'}
+        </tbody>
+      </table>
+    </section>`;
+  $("pmBody").innerHTML =
+    table("Chapter 1 — Idle Pre-Event Adjustments", `${a.idle_edits} Revisions`, "bg-idle-surface text-idle-text", a.idle_logs) +
+    table("Chapter 2 — Live Stage Edits", `${a.live_edits} Approved`, "bg-confirmed-surface text-confirmed-text", a.live_logs) +
+    `<section class="rounded-lg border border-gold-border bg-gold-surface p-6 flex flex-col gap-2">
+       <div class="flex items-center gap-2">
+         <span class="material-symbols-outlined text-gold text-[20px]" aria-hidden="true">auto_awesome</span>
+         <h2 class="font-headline text-headline-sm text-on-surface">Chapter 3 — AI Operational Review</h2>
+       </div>
+       <p class="font-body text-body-md text-on-surface leading-relaxed">${esc(EVENT.postmortem_summary || "Generated when the event ends.")}</p>
+     </section>`;
   $("postmortemModal").classList.remove("hidden");
 };
 $("pmClose").onclick = () => $("postmortemModal").classList.add("hidden");
 $("pmExportBtn").onclick = () =>
-  window.open(`${API}/api/events/${eventId}/export/postmortem?format=${$("pmExport").value}`, "_blank");
+  window.open(`/api/events/${eventId}/export/postmortem?format=${$("pmExport").value}`, "_blank");
 
 // ---------- boot
 (async () => {
@@ -496,9 +601,8 @@ $("pmExportBtn").onclick = () =>
   renderHeader();
   await loadSections();
   renderVip();
+  await loadDocs();
   await loadPending();
-  renderRoleLocks();
 })();
 </script>
-</body>
-</html>
+</body></html>

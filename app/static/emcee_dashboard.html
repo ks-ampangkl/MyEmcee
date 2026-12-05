@@ -1,101 +1,145 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Emcee Dashboard</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyEmcee — Emcee Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
+  colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'],'metric':['"JetBrains Mono"','sans-serif'] },
+  fontSize: { 'display-lg':['36px',{lineHeight:'44px',letterSpacing:'-0.5px',fontWeight:'600'}],'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'title-md':['16px',{lineHeight:'24px',fontWeight:'600'}],'body-lg':['16px',{lineHeight:'26px'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-md':['13px',{lineHeight:'18px',fontWeight:'500'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}] },
+  transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
+  transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
+} } };</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }</style>
 </head>
-<body class="bg-slate-100 min-h-screen">
-<header class="bg-white shadow sticky top-0 z-40"><div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
-  <h1 class="text-xl font-bold">🎤 Emcee Dashboard</h1>
-  <div class="flex items-center gap-3">
-    <span id="whoami" class="text-sm font-semibold text-slate-600"></span>
-    <a href="/login" class="text-sm bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg font-semibold">Sign out</a>
-  </div>
-</div></header>
-
-<main class="max-w-6xl mx-auto px-4 py-6 space-y-8">
-  <!-- Section 1: Accept page -->
-  <section>
-    <h2 class="text-lg font-bold mb-1">📨 Event Requests <span class="text-sm font-normal text-slate-500">(Accept Page)</span></h2>
-    <p class="text-sm text-slate-500 mb-3">Invitations from HODs of Protocol — respond in real time.</p>
-    <div id="requests" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-  </section>
-
-  <!-- Section 2: Confirmed events -->
-  <section>
-    <h2 class="text-lg font-bold mb-3">✅ Confirmed Events</h2>
-    <div id="grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-  </section>
-</main>
-
-<script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const USER = JSON.parse(sessionStorage.getItem("user") || "null");
-if (!USER || USER.role !== "emcee") location.href = "/login";
-$("whoami").textContent = USER.full_name;
-
-const STAGE_STYLE = { Idle: "bg-slate-200 text-slate-700", Live: "bg-red-500 text-white", Ended: "bg-slate-800 text-white" };
-const fmt = (iso) => iso ? String(iso).slice(0, 16).replace("T", " ") : "—";
-
-function requestCard(r) {
-  const ev = r.events || {};
-  return `<div class="bg-white rounded-2xl shadow p-4 space-y-2">
-    <h3 class="font-bold text-lg">${esc(ev.title)}</h3>
-    <p class="text-sm text-slate-500">${esc(ev.event_type)} · <b>${esc(ev.language)}</b></p>
-    <p class="text-xs text-slate-500">🕒 ${fmt(ev.start_datetime)} → ${fmt(ev.end_datetime)}</p>
-    <p class="text-xs text-slate-500">Requested by <b>${esc(ev.users ? ev.users.full_name : "HOD Protocol")}</b></p>
-    <div class="flex gap-2 mt-2">
-      <button class="accept-btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg" data-id="${r.id}">Accept</button>
-      <button class="reject-btn flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-2 rounded-lg" data-id="${r.id}">Reject</button>
+<body class="bg-canvas text-on-surface font-body antialiased min-h-screen">
+  <!-- Sticky Header Bar -->
+  <header class="sticky top-0 z-30 h-16 border-b border-border-hairline bg-surface/90 backdrop-blur-md">
+    <div class="mx-auto flex h-full max-w-[1320px] items-center justify-between px-8">
+      <span class="font-display text-headline-md text-on-surface">MyEmcee</span>
+      <div class="flex items-center gap-5">
+        <div class="inline-flex items-center gap-2 rounded-full border border-border-hairline bg-canvas px-3.5 py-1.5">
+          <span class="h-2 w-2 rounded-full bg-gold" aria-hidden="true"></span>
+          <span id="whoami" class="font-label text-label-md text-on-surface">— • Emcee</span>
+        </div>
+        <a href="/login" class="font-label text-label-md text-on-surface-muted transition-colors duration-state-change hover:text-on-surface">Sign out</a>
+      </div>
     </div>
-  </div>`;
-}
+  </header>
 
-function eventCard(r) {
-  const ev = r.events || {};
-  return `<div class="bg-white rounded-2xl shadow p-4 space-y-2">
-    <h3 class="font-bold text-lg">${esc(ev.title)}</h3>
-    <p class="text-sm text-slate-500">${esc(ev.event_type)} · <b>${esc(ev.language)}</b></p>
-    <p class="text-xs text-slate-500">🕒 ${fmt(ev.start_datetime)} → ${fmt(ev.end_datetime)}</p>
-    <span class="inline-block text-xs font-bold px-2 py-1 rounded-full ${STAGE_STYLE[ev.status] || ""}">${esc(ev.status)}</span>
-    <a href="/event/${ev.id}" class="block text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2 rounded-lg mt-1">Open Event Workspace →</a>
-  </div>`;
-}
+  <main class="mx-auto max-w-[1320px] px-8 py-10 flex flex-col gap-12">
+    <!-- Section 1: Event Requests (Accept Page) -->
+    <section class="flex flex-col gap-5">
+      <div class="flex items-center justify-between">
+        <h2 class="font-headline text-headline-lg text-on-surface">Event Requests</h2>
+        <div class="inline-flex items-center gap-2 rounded-full bg-pending-surface px-3.5 py-1.5 text-pending-text">
+          <span class="h-2 w-2 rounded-full bg-pending-text" aria-hidden="true"></span>
+          <span class="font-label text-label-md">Awaiting your response</span>
+        </div>
+      </div>
+      <div id="requests" class="grid grid-cols-3 gap-6 items-stretch"></div>
+    </section>
 
-async function load() {
-  const d = await (await fetch(`/api/emcee/${USER.user_id}/dashboard`)).json();
-  $("requests").innerHTML = d.pending_requests.length
-    ? d.pending_requests.map(requestCard).join("")
-    : `<p class="text-slate-400 text-sm">No pending invitations right now.</p>`;
-  $("grid").innerHTML = d.confirmed_events.length
-    ? d.confirmed_events.map(eventCard).join("")
-    : `<p class="text-slate-400 text-sm">No confirmed events yet — accept an invitation above.</p>`;
-  document.querySelectorAll(".accept-btn").forEach(b => b.onclick = () => respond(b.dataset.id, "accept"));
-  document.querySelectorAll(".reject-btn").forEach(b => b.onclick = () => respond(b.dataset.id, "reject"));
-}
-async function respond(id, action) {
-  const res = await fetch(`/api/emcee/requests/${id}/respond`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
-  });
-  if (!res.ok) { const e = await res.json().catch(()=>({detail:"Action failed"})); return alert(e.detail); }
-  load();
-}
-load();
-</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-(async () => {
-  const cfg = await (await fetch("/api/config")).json();
-  const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
-  sb.channel("emcee-dash")
-    .on("postgres_changes", { event: "*", schema: "public", table: "event_emcees",
-        filter: "emcee_id=eq." + USER.user_id }, load)
-    .on("postgres_changes", { event: "*", schema: "public", table: "events" }, load)
-    .subscribe();
-})();
-</script>
-</body>
-</html>
+    <!-- Section 2: Confirmed Events -->
+    <section class="flex flex-col gap-6">
+      <div class="flex items-center justify-between">
+        <h2 class="font-headline text-headline-lg text-on-surface">Confirmed Events</h2>
+        <div class="inline-flex items-center gap-2 rounded-full bg-cue-surface px-3.5 py-1.5 text-cue-text">
+          <span class="h-2 w-2 rounded-full bg-cue-text" aria-hidden="true"></span>
+          <span class="font-label text-label-md">Live Sync Active</span>
+        </div>
+      </div>
+      <div id="grid" class="grid grid-cols-3 gap-6 items-stretch"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const USER = JSON.parse(sessionStorage.getItem("user") || "null");
+    if (!USER || USER.role !== "emcee") location.href = "/login";
+    $("whoami").textContent = USER.full_name + " • Emcee";
+
+    const STAGE = { Idle: "bg-idle-surface text-idle-text", Live: "bg-confirmed-surface text-confirmed-text", Ended: "bg-idle-surface text-idle-text" };
+    const fmt = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—";
+
+    function requestCard(r) {
+      const ev = r.events || {};
+      return `<article class="flex h-full flex-col justify-between rounded-lg border border-pending-text/30 bg-surface p-6 transition-all duration-state-change hover:-translate-y-0.5 hover:shadow-lg">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">${esc(ev.event_type || "")}</span>
+            <span class="rounded-full border border-border-hairline bg-canvas px-2.5 py-0.5 font-mono text-mono-sm text-on-surface">${esc(ev.language || "")}</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-headline-md text-on-surface">${esc(ev.title || "Untitled Event")}</h3>
+            <p class="mt-1.5 font-mono text-mono-sm text-on-surface-muted tabular-nums">${fmt(ev.start_datetime)} → ${fmt(ev.end_datetime)}</p>
+          </div>
+          <div class="rounded bg-pending-surface px-3.5 py-2 text-pending-text">
+            <span class="font-label text-label-md">Requested by ${esc(ev.users ? ev.users.full_name : "HOD Protocol")}</span>
+          </div>
+        </div>
+        <footer class="mt-6 border-t border-border-hairline pt-4 grid grid-cols-2 gap-2">
+          <button data-id="${r.id}" data-action="accept" class="respond-btn rounded bg-confirmed-text px-3 py-2 font-label text-label-md text-on-primary hover:opacity-90 transition-opacity">Accept</button>
+          <button data-id="${r.id}" data-action="reject" class="respond-btn rounded border border-error-text/30 bg-error-surface px-3 py-2 font-label text-label-md text-error-text hover:bg-error-text hover:text-on-primary transition-colors">Reject</button>
+        </footer>
+      </article>`;
+    }
+
+    function eventCard(r) {
+      const ev = r.events || {};
+      const stageCls = STAGE[ev.status] || STAGE.Idle;
+      const liveDot = ev.status === "Live" ? '<span class="h-1.5 w-1.5 rounded-full bg-confirmed-text animate-pulse"></span>' : "";
+      return `<article class="flex h-full flex-col justify-between rounded-lg border border-border-hairline bg-surface p-6 transition-all duration-state-change hover:-translate-y-0.5 hover:shadow-lg">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">${esc(ev.event_type || "")}</span>
+            <span class="rounded-full border border-border-hairline bg-canvas px-2.5 py-0.5 font-mono text-mono-sm text-on-surface">${esc(ev.language || "")}</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-headline-md text-on-surface">${esc(ev.title || "Untitled Event")}</h3>
+            <p class="mt-1.5 font-mono text-mono-sm text-on-surface-muted tabular-nums">${fmt(ev.start_datetime)} → ${fmt(ev.end_datetime)}</p>
+          </div>
+          <span class="inline-flex w-max items-center gap-1 rounded-full px-2.5 py-0.5 font-label text-label-sm ${stageCls}">${liveDot}${esc(ev.status || "")}</span>
+        </div>
+        <footer class="mt-6 border-t border-border-hairline pt-4 flex justify-end">
+          <a href="/event/${ev.id}" class="group inline-flex items-center gap-1.5 font-label text-label-md text-primary transition-colors duration-state-change hover:text-primary-hover">
+            <span>Open Event Workspace</span><span class="transition-transform duration-state-change group-hover:translate-x-1" aria-hidden="true">→</span>
+          </a>
+        </footer>
+      </article>`;
+    }
+
+    async function load() {
+      const d = await (await fetch(`/api/emcee/${USER.user_id}/dashboard`)).json();
+      $("requests").innerHTML = d.pending_requests.length
+        ? d.pending_requests.map(requestCard).join("")
+        : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No pending invitations right now.</p>';
+      $("grid").innerHTML = d.confirmed_events.length
+        ? d.confirmed_events.map(eventCard).join("")
+        : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No confirmed events yet — accept an invitation above.</p>';
+      document.querySelectorAll(".respond-btn").forEach(b => b.onclick = () => respond(b.dataset.id, b.dataset.action));
+    }
+    async function respond(id, action) {
+      const res = await fetch(`/api/emcee/requests/${id}/respond`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) { const e = await res.json().catch(() => ({ detail: "Action failed" })); return alert(e.detail); }
+      load();
+    }
+    load();
+    (async () => {
+      const cfg = await (await fetch("/api/config")).json();
+      const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
+      sb.channel("emcee-dash")
+        .on("postgres_changes", { event: "*", schema: "public", table: "event_emcees", filter: "emcee_id=eq." + USER.user_id }, load)
+        .on("postgres_changes", { event: "*", schema: "public", table: "events" }, load)
+        .subscribe();
+    })();
+  </script>
+</body></html>
