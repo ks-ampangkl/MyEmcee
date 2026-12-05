@@ -16,7 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 CUE_PATTERN = re.compile(r"(\[[^\[\]]+\])")
 
 CUE_LABELS = {
-    "Preparation": "Preparation",
+    "Idle": "Idle",
     "Live": "Live",
     "Ended": "Ended",
 }
@@ -130,14 +130,14 @@ def build_postmortem_docx(event: dict, metrics: dict, prep_logs: list[dict],
     doc.add_heading("Metrics Summary", level=1)
     for line in (
         f"Total Edits: {metrics['total_edits']}",
-        f"Pre-Event (Preparation) Edits: {metrics['preparation_edits']}",
+        f"Pre-Event (Idle) Edits: {metrics['idle_edits']}",
         f"Live Edits: {metrics['live_edits']}",
         f"Script Modified: {metrics['percentage_modified']}%",
         f"Most Edited Section: {metrics['most_edited_section'] or 'N/A'}",
     ):
         doc.add_paragraph(line)
 
-    doc.add_heading("Chapter 1: Pre-Event Script Adjustments", level=1)
+    doc.add_heading("Chapter 1: Pre-Event Script Adjustments (Idle Stage)", level=1)
     for log in prep_logs:
         doc.add_paragraph(
             f"[{log['created_at']}] {log['section_title']} ({log['input_modality']}): "
@@ -177,14 +177,14 @@ def build_postmortem_pdf(event: dict, metrics: dict, prep_logs: list[dict],
     add_heading("Metrics Summary")
     for line in (
         f"Total Edits: {metrics['total_edits']}",
-        f"Pre-Event (Preparation) Edits: {metrics['preparation_edits']}",
+        f"Pre-Event (Idle) Edits: {metrics['idle_edits']}",
         f"Live Edits: {metrics['live_edits']}",
         f"Script Modified: {metrics['percentage_modified']}%",
         f"Most Edited Section: {metrics['most_edited_section'] or 'N/A'}",
     ):
         story.append(Paragraph(html.escape(line), styles["Normal"]))
 
-    add_heading("Chapter 1: Pre-Event Script Adjustments")
+    add_heading("Chapter 1: Pre-Event Script Adjustments (Idle Stage)")
     if prep_logs:
         for log in prep_logs:
             story.append(Paragraph(

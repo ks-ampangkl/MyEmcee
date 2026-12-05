@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sign In — Emcee Protocol Script System</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .slider { transition: transform 0.3s ease; }
+  .slide-btn { transition: all 0.2s ease; }
+</style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+
+<div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+  <!-- 2-slide role switcher -->
+  <div class="relative bg-slate-900 p-6">
+    <div id="slideTrack" class="slider flex">
+      <div class="w-full shrink-0 text-center text-white">
+        <div class="text-4xl">🎤</div>
+        <h1 class="text-xl font-bold mt-2">Emcee Portal</h1>
+        <p class="text-sm text-slate-300">Receive invitations &amp; co-pilot your script</p>
+      </div>
+      <div class="w-full shrink-0 text-center text-white">
+        <div class="text-4xl">📋</div>
+        <h1 class="text-xl font-bold mt-2">HOD Protocol Portal</h1>
+        <p class="text-sm text-slate-300">Create events &amp; staff your emcees</p>
+      </div>
+    </div>
+    <div class="flex justify-center gap-2 mt-4">
+      <button id="slideEmcee" class="slide-btn px-4 py-1.5 rounded-full text-sm font-semibold bg-white text-slate-900">Emcee</button>
+      <button id="slideHod" class="slide-btn px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">HOD Protocol</button>
+    </div>
+  </div>
+
+  <div class="p-6 space-y-4">
+    <div>
+      <label class="text-sm font-semibold text-slate-600">Username</label>
+      <input id="username" class="w-full border rounded-lg p-2.5 mt-1" placeholder="e.g. hod_amirul / emcee_farah">
+    </div>
+    <div>
+      <label class="text-sm font-semibold text-slate-600">Password</label>
+      <input id="password" type="password" class="w-full border rounded-lg p-2.5 mt-1" placeholder="pass123">
+    </div>
+    <button id="signIn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg">Sign In</button>
+    <p id="err" class="text-sm text-red-600 hidden"></p>
+
+    <div class="flex items-center gap-3 text-xs text-slate-400">
+      <span class="flex-1 border-t"></span>or continue with<span class="flex-1 border-t"></span>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button class="social border rounded-lg py-2 text-sm font-semibold hover:bg-slate-50">🔵 Google</button>
+      <button class="social border rounded-lg py-2 text-sm font-semibold hover:bg-slate-50"> Apple</button>
+    </div>
+
+    <p class="text-xs text-slate-400 text-center pt-2">Demo accounts — HODs: <code>hod_amirul</code>, <code>hod_sarah</code> · Emcees: <code>emcee_farah</code>, <code>emcee_daniel</code>, <code>emcee_aisyah</code> · password: <code>pass123</code></p>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let ROLE = "emcee"; // slide 1 default
+
+function setSlide(role) {
+  ROLE = role;
+  $("slideTrack").style.transform = role === "emcee" ? "translateX(0)" : "translateX(-100%)";
+  const on = "slide-btn px-4 py-1.5 rounded-full text-sm font-semibold bg-white text-slate-900";
+  const off = "slide-btn px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white";
+  $("slideEmcee").className = role === "emcee" ? on : off;
+  $("slideHod").className = role === "hod" ? on : off;
+}
+$("slideEmcee").onclick = () => setSlide("emcee");
+$("slideHod").onclick = () => setSlide("hod");
+
+function showErr(msg) { $("err").textContent = msg; $("err").classList.remove("hidden"); }
+
+$("signIn").onclick = async () => {
+  $("err").classList.add("hidden");
+  const res = await fetch("/api/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("username").value.trim(), password: $("password").value, role: ROLE }),
+  });
+  if (!res.ok) { const e = await res.json().catch(()=>({detail:"Sign in failed"})); return showErr(e.detail || "Sign in failed"); }
+  const user = await res.json();
+  sessionStorage.setItem("user", JSON.stringify(user));
+  location.href = user.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+};
+document.querySelectorAll(".social").forEach(b => b.onclick = () =>
+  showErr("Social OAuth requires provider Client IDs in production — use seeded test credentials for demo."));
+$("password").addEventListener("keydown", e => { if (e.key === "Enter") $("signIn").click(); });
+</script>
+</body>
+</html>

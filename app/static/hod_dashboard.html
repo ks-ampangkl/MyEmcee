@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HOD Protocol Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .cue-badge { display:inline-block; background:#0d47a1; color:#fff; border-radius:6px; padding:1px 8px; font-size:0.75em; font-weight:600; }
+</style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+<header class="bg-white shadow sticky top-0 z-40"><div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+  <h1 class="text-xl font-bold">📋 HOD Protocol Dashboard</h1>
+  <div class="flex items-center gap-3">
+    <span id="whoami" class="text-sm font-semibold text-slate-600"></span>
+    <a href="/login" class="text-sm bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg font-semibold">Sign out</a>
+  </div>
+</div></header>
+
+<main class="max-w-6xl mx-auto px-4 py-6 space-y-8">
+  <!-- Create event -->
+  <section class="bg-white rounded-2xl shadow p-5">
+    <h2 class="text-lg font-bold mb-3">➕ Create New Event &amp; Request Emcees</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <input id="evTitle" class="border rounded-lg p-2.5" placeholder="Event Name">
+      <input id="evType" class="border rounded-lg p-2.5" placeholder="Type (Formal Government / Corporate / Awards / custom)">
+      <input id="evStart" type="datetime-local" class="border rounded-lg p-2.5">
+      <input id="evEnd" type="datetime-local" class="border rounded-lg p-2.5">
+      <select id="evLang" class="border rounded-lg p-2.5">
+        <option value="BM">Bahasa Melayu (BM)</option>
+        <option value="EN">English (EN)</option>
+      </select>
+    </div>
+    <p class="text-sm font-semibold text-slate-600 mt-4 mb-2">Available Emcees — click Request to invite:</p>
+    <div id="emceeList" class="flex flex-wrap gap-2"></div>
+    <p id="err" class="text-sm text-red-600 mt-2 hidden"></p>
+    <button id="createBtn" class="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-lg">Create Event</button>
+  </section>
+
+  <!-- My events grid -->
+  <section>
+    <h2 class="text-lg font-bold mb-3">🗂 My Events</h2>
+    <div id="grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const USER = JSON.parse(sessionStorage.getItem("user") || "null");
+if (!USER || USER.role !== "hod") location.href = "/login";
+$("whoami").textContent = USER.full_name;
+
+const STAFF_STYLE = {
+  "Pending Confirmation": "bg-amber-100 text-amber-800",
+  "Emcee Required": "bg-red-100 text-red-700",
+  "Confirmed": "bg-emerald-100 text-emerald-700",
+};
+const STAGE_STYLE = { Idle: "bg-slate-200 text-slate-700", Live: "bg-red-500 text-white", Ended: "bg-slate-800 text-white" };
+const fmt = (iso) => iso ? String(iso).slice(0, 16).replace("T", " ") : "—";
+
+let EMCEES = [], REQUESTED = new Set();
+
+async function loadEmcees() {
+  EMCEES = await (await fetch("/api/users/emcees")).json();
+  renderEmcees();
+}
+function renderEmcees() {
+  $("emceeList").innerHTML = EMCEES.map(e => {
+    const req = REQUESTED.has(e.id);
+    return `<span class="inline-flex items-center gap-2 border rounded-full pl-3 pr-1 py-1 text-sm">
+      <b>${esc(e.full_name)}</b>
+      <button data-id="${e.id}" class="req-btn text-xs font-semibold px-3 py-1 rounded-full ${req ? "bg-slate-200 text-slate-500" : "bg-blue-600 text-white hover:bg-blue-700"}">
+        ${req ? "Requested (Pending)" : "Request"}</button></span>`;
+  }).join("");
+  document.querySelectorAll(".req-btn").forEach(b => b.onclick = () => requestEmcee(b.dataset.id));
+}
+async function requestEmcee(emceeId) {
+  // Pre-creation requests are queued locally and sent as emcee_ids[] on create.
+  REQUESTED.add(emceeId);
+  renderEmcees();
+}
+
+$("createBtn").onclick = async () => {
+  $("err").classList.add("hidden");
+  const payload = {
+    title: $("evTitle").value.trim(), event_type: $("evType").value.trim() || "Custom",
+    language: $("evLang").value, created_by: USER.user_id,
+    start_datetime: $("evStart").value ? new Date($("evStart").value).toISOString() : null,
+    end_datetime: $("evEnd").value ? new Date($("evEnd").value).toISOString() : null,
+    emcee_ids: [...REQUESTED],
+  };
+  if (!payload.title) return showErr("Event Name is required.");
+  const res = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  if (!res.ok) { const e = await res.json().catch(()=>({detail:"Create failed"})); return showErr(e.detail || "Create failed"); }
+  const ev = await res.json();
+  REQUESTED.clear(); renderEmcees();
+  $("evTitle").value = ""; $("evType").value = ""; $("evStart").value = ""; $("evEnd").value = "";
+  location.href = `/event/${ev.id}`;
+};
+
+const stageOf = (e) => e.status;
+async function loadEvents() {
+  const events = await (await fetch(`/api/hod/${USER.user_id}/events`)).json();
+  $("grid").innerHTML = events.length ? events.map(e => {
+    const reqs = e.event_emcees || [];
+    const pending = reqs.filter(r => r.status === "Pending").length;
+    const accepted = reqs.filter(r => r.status === "Accepted").length;
+    const rejected = reqs.filter(r => r.status === "Rejected").length;
+    const staff = e.staffing_status;
+    const staffBadge = staff === "Confirmed" ? (accepted ? `Confirmed (${accepted})` : "Confirmed")
+      : staff === "Emcee Required" ? "Emcee Required for Event"
+      : `Pending Confirmation of Emcee${pending ? ` (${pending})` : ""}`;
+    return `<div class="bg-white rounded-2xl shadow p-4 space-y-2">
+      <h3 class="font-bold text-lg">${esc(e.title)}</h3>
+      <p class="text-sm text-slate-500">${esc(e.event_type)} · <b>${esc(e.language)}</b></p>
+      <p class="text-xs text-slate-500">🕒 ${fmt(e.start_datetime)} → ${fmt(e.end_datetime)}</p>
+      <div class="flex flex-wrap gap-2 mt-1">
+        <span class="text-xs font-bold px-2 py-1 rounded-full ${STAGE_STYLE[e.status] || ""}">${esc(e.status)}</span>
+        <span class="text-xs font-bold px-2 py-1 rounded-full ${STAFF_STYLE[staff] || ""}">${esc(staffBadge)}</span>
+      </div>
+      <div class="text-xs text-slate-500 mt-1">Emcees: ${reqs.length ? reqs.map(r => `${esc((r.users && r.users.full_name) || "?")} (${r.status})`).join(", ") : "none requested"}</div>
+      <a href="/event/${e.id}" class="block text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2 rounded-lg mt-2">Open Event Workspace →</a>
+    </div>`;
+  }).join("") : `<p class="text-slate-400">No events yet — create one above.</p>`;
+}
+
+loadEmcees();
+loadEvents();
+setInterval(loadEvents, 5000); // polling fallback; Realtime channel also refreshes below
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  const cfg = await (await fetch("/api/config")).json();
+  const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
+  sb.channel("hod-dash")
+    .on("postgres_changes", { event: "*", schema: "public", table: "event_emcees" }, loadEvents)
+    .on("postgres_changes", { event: "*", schema: "public", table: "events" }, loadEvents)
+    .subscribe();
+})();
+</script>
+</body>
+</html>

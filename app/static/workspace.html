@@ -27,22 +27,22 @@
       <h1 id="eventTitle" class="text-xl font-bold truncate">Loading…</h1>
       <div class="flex items-center gap-2 mt-1">
         <span id="langPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
-        <span id="statusPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Preparation</span>
+        <span id="statusPill" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Idle</span>
       </div>
     </div>
     <!-- Lifecycle stepper -->
     <div class="flex items-center gap-1 text-sm">
-      <span data-step="Preparation" class="step px-2 py-1 rounded">Preparation</span>
+      <span data-step="Idle" class="step px-2 py-1 rounded">Idle</span>
       <span class="text-slate-400">→</span>
       <span data-step="Live" class="step px-2 py-1 rounded">Live</span>
       <span class="text-slate-400">→</span>
       <span data-step="Ended" class="step px-2 py-1 rounded">Ended</span>
       <button id="advanceBtn" class="ml-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">Go Live</button>
     </div>
-    <!-- Role toggle -->
-    <div class="flex bg-slate-200 rounded-lg p-0.5 text-sm font-semibold">
-      <button id="roleProtocol" class="role-btn px-3 py-1 rounded bg-white shadow">Protocol Team</button>
-      <button id="roleEmcee" class="role-btn px-3 py-1 rounded text-slate-600">Emcee Stage View</button>
+    <!-- Logged-in role badge (replaces Phase 1 manual toggle) -->
+    <div class="flex items-center gap-2">
+      <span id="roleBadge" class="text-sm font-bold px-3 py-1.5 rounded-lg bg-slate-800 text-white">—</span>
+      <a id="backBtn" href="/" class="text-sm bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg font-semibold">← Back to Dashboard</a>
     </div>
     <button id="stageViewBtn" class="hidden bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">🖥 Stage View</button>
     <select id="exportSelect" class="text-sm border rounded-lg px-2 py-1.5">
@@ -62,7 +62,7 @@
   <button id="stageExitBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg">✕ Exit Stage View</button>
 </div>
 
-<!-- ============ SETUP PANEL (Preparation, no sections yet) ============ -->
+<!-- ============ SETUP PANEL (Idle, no sections yet) ============ -->
 <section id="setupPanel" class="max-w-3xl mx-auto my-8 bg-white rounded-2xl shadow p-6 hidden">
   <h2 class="text-lg font-bold mb-2">1. Attach Documents</h2>
   <p class="text-sm text-slate-500 mb-3">Upload .pdf or .docx files and tag each with its protocol role.</p>
@@ -149,8 +149,12 @@
 <script>
 const eventId = location.pathname.split("/")[2];
 const API = "";
+// Phase 2: role comes from the login session (hod | emcee); hod maps to 'protocol'.
+const USER = JSON.parse(sessionStorage.getItem("user") || "null");
+if (!USER) location.href = "/login";
+const ROLE = USER.role === "hod" ? "protocol" : "emcee";
 let CONFIG = null, EVENT = null, SECTIONS = [], TARGET_ID = null,
-    ROLE = "protocol", PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [],
+    PENDING = null, RECORDING = false, MEDIA = null, CHUNKS = [],
     PENDING_EDITS = [];
 
 const $ = (id) => document.getElementById(id);
@@ -168,7 +172,7 @@ async function initRealtime() {
   realtimeChannel = sb.channel("event-" + eventId)
     .on("postgres_changes", { event: "*", schema: "public", table: "script_sections",
         filter: "event_id=eq." + eventId }, () => loadSections(true))
-    .on("postgres_changes", { event: "*", schema: "public", table: "pending_edits",
+    .on("postgres_changes", { event: "*", schema: "public", table: "edit_proposals",
         filter: "event_id=eq." + eventId }, () => { loadPending(); chatMsg("Pending approvals updated.", false); })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
         filter: "id=eq." + eventId }, (p) => { EVENT = { ...EVENT, ...p.new }; renderHeader(); })
@@ -190,20 +194,24 @@ function renderHeader() {
   });
   $("postmortemTabWrap").classList.toggle("hidden", EVENT.status !== "Ended");
   const btn = $("advanceBtn");
-  if (EVENT.status === "Preparation") { btn.textContent = "Go Live"; btn.classList.remove("hidden"); }
-  else if (EVENT.status === "Live") { btn.textContent = "End Event"; }
-  else { btn.classList.add("hidden"); }
+  // Stage stepper is interactive for HOD only; emcees see a read-only indicator.
+  if (USER.role === "hod") {
+    if (EVENT.status === "Idle") { btn.textContent = "Go Live"; btn.classList.remove("hidden"); }
+    else if (EVENT.status === "Live") { btn.textContent = "End Event"; }
+    else { btn.classList.add("hidden"); }
+  } else {
+    btn.classList.add("hidden");
+  }
   renderRoleLocks();
 }
 function renderRoleLocks() {
   const emcee = ROLE === "emcee";
-  // Chatbot visible to both roles; VIP card protocol-only.
+  // Chatbot visible to both roles; VIP card HOD-only.
   $("chatPanel").classList.toggle("hidden", document.body.classList.contains("stage-mode"));
   $("vipCard").classList.toggle("hidden", emcee);
-  $("setupPanel").classList.toggle("hidden", !(EVENT.status === "Preparation" && SECTIONS.length === 0));
-  document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("bg-white","shadow"));
-  ($(emcee ? "roleEmcee" : "roleProtocol")).classList.add("bg-white","shadow");
-  $("advanceBtn").disabled = emcee;
+  $("setupPanel").classList.toggle("hidden", !(EVENT.status === "Idle" && SECTIONS.length === 0));
+  $("roleBadge").textContent = USER.role === "hod" ? "HOD Protocol" : "Emcee";
+  $("backBtn").href = USER.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
   // Stage View is an emcee-only tool.
   $("stageViewBtn").classList.toggle("hidden", !emcee);
   if (!emcee) exitStageView();
@@ -227,7 +235,7 @@ function renderSections() {
         <h3 class="font-bold flex-1">${esc(s.title)}</h3>
         ${canEdit ? `<button class="up-btn text-xs px-2 py-1 border rounded" ${i===0?"disabled":""}>↑</button>
                      <button class="down-btn text-xs px-2 py-1 border rounded" ${i===SECTIONS.length-1?"disabled":""}>↓</button>
-                     ${EVENT.status === "Preparation" ? `<button class="del-btn text-xs px-2 py-1 border rounded text-red-600">Delete</button>` : ""}` : ""}
+                     ${EVENT.status === "Idle" ? `<button class="del-btn text-xs px-2 py-1 border rounded text-red-600">Delete</button>` : ""}` : ""}
       </div>
       <p class="mt-2 text-slate-800 whitespace-pre-wrap">${scriptHtml(s.script_body)}</p>`;
     card.addEventListener("click", (e) => {
@@ -303,16 +311,14 @@ $("generateBtn").onclick = async () => {
 
 // ---------- lifecycle
 $("advanceBtn").onclick = async () => {
-  const next = EVENT.status === "Preparation" ? "Live" : "Ended";
+  const next = EVENT.status === "Idle" ? "Live" : "Ended";
   if (EVENT.status === "Live" && !confirm("End the event? Script becomes read-only and Postmortem unlocks.")) return;
-  try { await api(`/events/${eventId}/status`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+  try { await api(`/events/${eventId}/status`, { method: "PATCH", body: JSON.stringify({ status: next, user_id: USER.user_id }) });
         EVENT.status = next; renderHeader(); renderSections(); $("setupPanel").classList.add("hidden"); }
   catch (e) { alert(e.message); }
 };
 
-// ---------- role + stage view
-$("roleProtocol").onclick = () => { ROLE = "protocol"; exitStageView(); renderRoleLocks(); renderPending(); };
-$("roleEmcee").onclick = () => { ROLE = "emcee"; renderRoleLocks(); renderPending(); };
+// ---------- stage view
 function exitStageView() {
   document.body.classList.remove("stage-mode");
   $("stageExitBar").classList.add("hidden");
@@ -368,11 +374,12 @@ $("applyBtn").onclick = async () => {
   const res = await api(`/sections/${PENDING.section_id}/commit-edit`, {
     method: "POST",
     body: JSON.stringify({ proposed_text: PENDING.proposed_text, instruction_summary: PENDING.instruction_summary,
-      before_text: PENDING.before_text, initiator_role: ROLE, input_modality: PENDING.input_modality }),
+      before_text: PENDING.before_text, initiator_role: ROLE, input_modality: PENDING.input_modality,
+      proposed_by_id: USER.user_id, proposed_by_name: USER.full_name }),
   }).catch(e => alert(e.message));
   PENDING = null; $("diffCard").classList.add("hidden");
   if (res && res.queued_for_approval) {
-    chatMsg("Sent to the Protocol Team for approval — you'll see the outcome here.", false);
+    chatMsg("Sent to the HOD Protocol for approval — you'll see the outcome here.", false);
   } else {
     chatMsg("Change applied.", false);
   }
@@ -381,33 +388,34 @@ $("applyBtn").onclick = async () => {
 };
 $("discardBtn").onclick = () => { PENDING = null; $("diffCard").classList.add("hidden"); chatMsg("Revision discarded.", false); };
 
-// ---------- pending approvals (Live mode: emcee proposals await protocol decision)
+// ---------- live emcee edit requests -> HOD approval (edit_proposals)
 function renderPending() {
   const emcee = ROLE === "emcee";
-  const items = PENDING_EDITS.filter(p => p.status === "pending");
-  const decided = PENDING_EDITS.filter(p => p.status !== "pending").slice(0, 5);
+  const items = PENDING_EDITS.filter(p => p.status === "Pending");
+  const decided = PENDING_EDITS.filter(p => p.status !== "Pending").slice(0, 5);
   let html = "";
   if (EVENT.status === "Live") {
     if (items.length) {
-      html += `<p class="text-xs font-bold text-slate-500 mt-2">PENDING APPROVAL (${items.length})</p>`;
+      html += `<p class="text-xs font-bold text-slate-500 mt-2">LIVE EMCEE EDIT REQUEST (${items.length})</p>`;
       html += items.map(p => `
-        <div class="border rounded-lg p-2 mt-1 bg-amber-50">
+        <div class="border rounded-lg p-2 mt-1 bg-amber-50 border-amber-300">
           <b class="text-xs">${esc(p.section_title)}</b>
-          <span class="text-[10px] text-slate-500"> by ${p.proposed_by} (${esc(p.input_modality)})</span>
+          <span class="text-[10px] text-slate-500"> by ${esc(p.proposed_by_name)} (${esc(p.input_modality)})</span>
           <p class="text-xs mt-1">${esc(p.instruction_summary)}</p>
+          <p class="text-xs mt-1 whitespace-pre-wrap diff-del rounded p-1 max-h-20 overflow-y-auto">${esc(p.before_text)}</p>
           <p class="text-xs mt-1 whitespace-pre-wrap diff-ins rounded p-1 max-h-24 overflow-y-auto">${esc(p.proposed_text)}</p>
           ${!emcee ? `
             <div class="flex gap-1 mt-1">
-              <button class="approve-btn flex-1 bg-emerald-600 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Approve</button>
+              <button class="approve-btn flex-1 bg-emerald-600 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Approve & Commit</button>
               <button class="reject-btn flex-1 bg-red-500 text-white text-xs font-semibold py-1 rounded" data-id="${p.id}">Reject</button>
-            </div>` : `<p class="text-[10px] text-slate-500 mt-1">Awaiting Protocol Team decision…</p>`}
+            </div>` : `<p class="text-[10px] text-slate-500 mt-1">Awaiting HOD Protocol decision…</p>`}
         </div>`).join("");
     } else if (emcee) {
       html = `<p class="text-xs text-slate-400 mt-2">No changes awaiting approval.</p>`;
     }
     if (decided.length) {
       html += `<p class="text-xs font-bold text-slate-500 mt-2">RECENT DECISIONS</p>`;
-      html += decided.map(p => `<p class="text-xs mt-1">• ${esc(p.section_title)} — <b class="${p.status === "approved" ? "text-emerald-700" : "text-red-600"}">${p.status}</b></p>`).join("");
+      html += decided.map(p => `<p class="text-xs mt-1">• ${esc(p.section_title)} — <b class="${p.status === "Approved" ? "text-emerald-700" : "text-red-600"}">${p.status}</b></p>`).join("");
     }
   }
   $("pendingList").innerHTML = html;
@@ -418,12 +426,12 @@ function renderPending() {
   }
 }
 async function loadPending() {
-  PENDING_EDITS = await api(`/events/${eventId}/pending-edits`).catch(() => []);
+  PENDING_EDITS = await api(`/events/${eventId}/proposals`).catch(() => []);
   renderPending();
 }
 async function decide(id, action) {
-  await api(`/events/${eventId}/pending-edits/${id}/${action}`, {
-    method: "POST", body: JSON.stringify({ initiator_role: ROLE }),
+  await api(`/proposals/${id}/resolve`, {
+    method: "POST", body: JSON.stringify({ action }),
   }).catch(e => alert(e.message));
   await loadPending();
   await loadSections();
@@ -458,7 +466,7 @@ $("postmortemTab").onclick = async () => {
   const a = await api(`/events/${eventId}/analytics`).catch(e => { alert(e.message); return null; });
   if (!a) return;
   const cards = [
-    ["Total Edits", a.total_edits], ["Pre-Event Edits", a.preparation_edits],
+    ["Total Edits", a.total_edits], ["Idle Edits", a.idle_edits],
     ["Live Edits", a.live_edits], ["% Script Modified", a.percentage_modified + "%"],
   ];
   $("pmMetrics").innerHTML = cards.map(([k, v]) =>
@@ -469,8 +477,8 @@ $("postmortemTab").onclick = async () => {
      <td class="py-1">${esc(l.instruction_summary)}</td></tr>`).join("") :
     `<tr><td colspan="4" class="py-2 text-slate-400">None recorded.</td></tr>`;
   $("pmBody").innerHTML = `
-    <p class="font-bold">Chapter 1: Pre-Event Script Adjustments</p>
-    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.preparation_logs)}</tbody></table>
+    <p class="font-bold">Chapter 1: Pre-Event Script Adjustments (Idle Stage)</p>
+    <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.idle_logs)}</tbody></table>
     <p class="font-bold mt-4">Chapter 2: Live Stage Incidents</p>
     <table class="w-full"><thead class="text-xs text-slate-500"><tr><th>Time</th><th>Section</th><th>Modality</th><th>Change</th></tr></thead><tbody>${logRows(a.live_logs)}</tbody></table>
     <p class="font-bold mt-4">Chapter 3: AI Operational Review</p>

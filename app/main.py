@@ -28,10 +28,29 @@ class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     event_type: str = Field(min_length=1, max_length=100)
     language: str = Field(pattern="^(BM|EN)$")
+    created_by: str | None = None
+    start_datetime: str | None = None
+    end_datetime: str | None = None
+    emcee_ids: list[str] = []
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1)
+    password: str = Field(min_length=1)
+    role: str = Field(pattern="^(hod|emcee)$")
+
+
+class RequestEmcee(BaseModel):
+    emcee_id: str
+
+
+class RespondRequest(BaseModel):
+    action: str = Field(pattern="^(accept|reject)$")
 
 
 class StatusUpdate(BaseModel):
-    status: str = Field(pattern="^(Preparation|Live|Ended)$")
+    status: str = Field(pattern="^(Idle|Live|Ended)$")
+    user_id: str | None = None
 
 
 class ProposeEdit(BaseModel):
@@ -46,6 +65,12 @@ class CommitEdit(BaseModel):
     before_text: str
     initiator_role: str = Field(pattern="^(protocol|emcee)$")
     input_modality: str = Field(pattern="^(text|voice)$")
+    proposed_by_id: str | None = None
+    proposed_by_name: str | None = None
+
+
+class ResolveProposal(BaseModel):
+    action: str = Field(pattern="^(approve|reject)$")
 
 
 class ReorderRequest(BaseModel):
@@ -104,11 +129,166 @@ def get_config():
     return {"supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
 
 
+# ------------------------------------------------- auth (Phase 2)
+
+@app.post("/api/auth/login")
+def login(body: LoginRequest):
+    db = _db()
+    resp = (
+        db.table("users")
+        .select("id,username,full_name,role,password")
+        .eq("username", body.username)
+        .execute()
+    )
+    if not resp.data:
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
+    user = resp.data[0]
+    if user["password"] != body.password:
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
+    if user["role"] != body.role:
+        pretty = "HOD Protocol" if body.role == "hod" else "Emcee"
+        raise HTTPException(
+            status_code=403,
+            detail=f"These credentials belong to a different portal. Use the {pretty} slide.",
+        )
+    return {
+        "user_id": user["id"],
+        "username": user["username"],
+        "full_name": user["full_name"],
+        "role": user["role"],
+    }
+
+
+@app.get("/api/users/emcees")
+def list_emcees():
+    return (
+        _db()
+        .table("users")
+        .select("id,username,full_name")
+        .eq("role", "emcee")
+        .order("full_name")
+        .execute()
+        .data
+        or []
+    )
+
+
+@app.get("/api/hod/{hod_id}/events")
+def hod_events(hod_id: str):
+    db = _db()
+    events = (
+        db.table("events")
+        .select("*, event_emcees(status, emcee_id, users(full_name))")
+        .eq("created_by", hod_id)
+        .order("created_at", desc=True)
+        .execute()
+        .data
+        or []
+    )
+    return events
+
+
+@app.get("/api/emcee/{emcee_id}/dashboard")
+def emcee_dashboard(emcee_id: str):
+    db = _db()
+    rows = (
+        db.table("event_emcees")
+        .select("*, events(*, users(full_name)), users!event_emcees_emcee_id_fkey(full_name)")
+        .eq("emcee_id", emcee_id)
+        .execute()
+        .data
+        or []
+    )
+    pending = [r for r in rows if r["status"] == "Pending"]
+    confirmed = [r for r in rows if r["status"] == "Accepted"]
+    return {"pending_requests": pending, "confirmed_events": confirmed}
+
+
+# ------------------------------------------------- events
+
 @app.post("/api/events")
 def create_event(body: EventCreate):
     db = _db()
-    resp = db.table("events").insert(body.model_dump()).execute()
-    return resp.data[0]
+    payload = {
+        "title": body.title,
+        "event_type": body.event_type,
+        "language": body.language,
+    }
+    if body.created_by:
+        payload["created_by"] = body.created_by
+    if body.start_datetime:
+        payload["start_datetime"] = body.start_datetime
+    if body.end_datetime:
+        payload["end_datetime"] = body.end_datetime
+    resp = db.table("events").insert(payload).execute()
+    event = resp.data[0]
+    if body.emcee_ids:
+        db.table("event_emcees").insert(
+            [{"event_id": event["id"], "emcee_id": mid} for mid in body.emcee_ids]
+        ).execute()
+    return event
+
+
+@app.post("/api/events/{event_id}/request-emcee")
+def request_emcee(event_id: str, body: RequestEmcee):
+    db = _db()
+    _get_event(db, event_id)
+    existing = (
+        db.table("event_emcees")
+        .select("id")
+        .eq("event_id", event_id)
+        .eq("emcee_id", body.emcee_id)
+        .execute()
+        .data
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail="Emcee already requested for this event.")
+    db.table("event_emcees").insert({
+        "event_id": event_id,
+        "emcee_id": body.emcee_id,
+    }).execute()
+    _recalc_staffing(db, event_id)
+    return {"requested": True}
+
+
+def _recalc_staffing(db, event_id: str) -> str:
+    rows = (
+        db.table("event_emcees")
+        .select("status")
+        .eq("event_id", event_id)
+        .execute()
+        .data
+        or []
+    )
+    statuses = [r["status"] for r in rows]
+    if "Accepted" in statuses:
+        new_status = "Confirmed"
+    elif "Pending" in statuses:
+        new_status = "Pending Confirmation"
+    elif statuses:  # all rejected
+        new_status = "Emcee Required"
+    else:
+        new_status = "Pending Confirmation"
+    db.table("events").update({"staffing_status": new_status}).eq("id", event_id).execute()
+    return new_status
+
+
+@app.post("/api/emcee/requests/{request_id}/respond")
+def respond_request(request_id: str, body: RespondRequest):
+    db = _db()
+    resp = db.table("event_emcees").select("*").eq("id", request_id).single().execute()
+    if not resp.data:
+        raise HTTPException(status_code=404, detail="Request not found")
+    request = resp.data
+    if request["status"] != "Pending":
+        raise HTTPException(status_code=409, detail="Request already answered.")
+    db.table("event_emcees").update({
+        "status": "Accepted" if body.action == "accept" else "Rejected",
+        "responded_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("id", request_id).execute()
+    staffing = _recalc_staffing(db, request["event_id"])
+    return {"status": "Accepted" if body.action == "accept" else "Rejected",
+            "staffing_status": staffing}
 
 
 @app.get("/api/events/{event_id}")
@@ -175,8 +355,8 @@ async def upload_document(event_id: str, file: UploadFile, doc_role: str):
 def generate_script(event_id: str):
     db = _db()
     event = _get_event(db, event_id)
-    if event["status"] != "Preparation":
-        raise HTTPException(status_code=409, detail="Generation is allowed only during Preparation.")
+    if event["status"] != "Idle":
+        raise HTTPException(status_code=409, detail="Generation is allowed only during Idle.")
 
     docs = (
         db.table("event_documents")
@@ -262,24 +442,31 @@ def _snapshot_sections(db, event_id: str, rows: list[dict]) -> None:
 def update_status(event_id: str, body: StatusUpdate):
     db = _db()
     event = _get_event(db, event_id)
+    # Only HOD Protocol may advance the lifecycle.
+    if body.user_id:
+        u = db.table("users").select("role").eq("id", body.user_id).single().execute().data
+        if not u or u["role"] != "hod":
+            raise HTTPException(status_code=403, detail="Only the HOD Protocol can change the event stage.")
     current, new = event["status"], body.status
-    allowed = {"Preparation": "Live", "Live": "Ended"}
+    allowed = {"Idle": "Live", "Live": "Ended"}
     if current != new and allowed.get(current) != new:
         raise HTTPException(
             status_code=409,
-            detail=f"Invalid transition {current} -> {new}. Allowed: Preparation -> Live -> Ended.",
+            detail=f"Invalid transition {current} -> {new}. Allowed: Idle -> Live -> Ended.",
+        )
+    if new == "Live" and event.get("staffing_status") != "Confirmed":
+        raise HTTPException(
+            status_code=409,
+            detail="At least one requested Emcee must accept (staffing Confirmed) before going Live.",
         )
 
-    if new == "Live":
-        # Baseline already holds the original generated script (captured at
-        # generate time); Go-Live does not overwrite it.
-        pass
-
-    updates: dict = {"status": new}
     if new == "Ended":
+        updates: dict = {"status": new}
         if not event.get("postmortem_summary"):
             updates["postmortem_summary"] = _build_postmortem_summary(db, event)
-    db.table("events").update(updates).eq("id", event_id).execute()
+        db.table("events").update(updates).eq("id", event_id).execute()
+    else:
+        db.table("events").update({"status": new}).eq("id", event_id).execute()
     return {"status": new}
 
 
@@ -358,24 +545,25 @@ def commit_edit(section_id: str, body: CommitEdit):
     if event["status"] == "Ended":
         raise HTTPException(status_code=403, detail="Event has Ended; script is read-only.")
 
-    # Emcee proposals during Live are queued for Protocol Team approval.
+    # Emcee edits during Live route to the HOD approval queue (edit_proposals).
     if event["status"] == "Live" and body.initiator_role == "emcee":
-        pending = (
-            db.table("pending_edits")
+        proposal = (
+            db.table("edit_proposals")
             .insert({
                 "event_id": event["id"],
                 "section_id": section_id,
                 "section_title": section["title"],
-                "proposed_text": body.proposed_text,
-                "before_text": body.before_text,
-                "instruction_summary": body.instruction_summary,
+                "proposed_by": body.proposed_by_id,
+                "proposed_by_name": body.proposed_by_name or "Emcee",
                 "input_modality": body.input_modality,
-                "proposed_by": "emcee",
+                "instruction_summary": body.instruction_summary,
+                "before_text": body.before_text,
+                "proposed_text": body.proposed_text,
             })
             .execute()
             .data[0]
         )
-        return {"applied": False, "queued_for_approval": True, "pending_edit_id": pending["id"]}
+        return {"applied": False, "queued_for_approval": True, "proposal_id": proposal["id"]}
 
     _apply_committed_edit(db, event, section, body.proposed_text, body.instruction_summary,
                           body.input_modality, body.before_text)
@@ -401,62 +589,37 @@ def _apply_committed_edit(db, event: dict, section: dict, proposed_text: str,
     }).execute()
 
 
-class DecisionRequest(BaseModel):
-    initiator_role: str = Field(pattern="^(protocol|emcee)$")
-
-
-def _decide_pending(db, event_id: str, pending_id: str, decision: str):
-    resp = (
-        db.table("pending_edits")
-        .select("*")
-        .eq("id", pending_id)
-        .eq("event_id", event_id)
-        .single()
-        .execute()
-    )
+@app.post("/api/proposals/{proposal_id}/resolve")
+def resolve_proposal(proposal_id: str, body: ResolveProposal):
+    db = _db()
+    resp = db.table("edit_proposals").select("*").eq("id", proposal_id).single().execute()
     if not resp.data:
-        raise HTTPException(status_code=404, detail="Pending edit not found")
-    pending = resp.data
-    if pending["status"] != "pending":
-        raise HTTPException(status_code=409, detail=f"Pending edit already {pending['status']}.")
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    proposal = resp.data
+    if proposal["status"] != "Pending":
+        raise HTTPException(status_code=409, detail=f"Proposal already {proposal['status']}.")
 
-    section_resp = (
-        db.table("script_sections").select("*, events(*)").eq("id", pending["section_id"]).single().execute()
-    )
-    section = section_resp.data
-    event = section["events"]
-
-    if decision == "approved":
-        _apply_committed_edit(
-            db, event, section, pending["proposed_text"], pending["instruction_summary"],
-            pending["input_modality"], pending["before_text"], initiator_role="emcee",
+    status = "Approved" if body.action == "approve" else "Rejected"
+    if status == "Approved":
+        section = (
+            db.table("script_sections").select("*, events(*)")
+            .eq("id", proposal["section_id"]).single().execute().data
         )
-    db.table("pending_edits").update(
-        {"status": decision, "decided_at": datetime.now(timezone.utc).isoformat()}
-    ).eq("id", pending_id).execute()
-    return {"status": decision}
+        _apply_committed_edit(
+            db, section["events"], section, proposal["proposed_text"],
+            proposal["instruction_summary"], proposal["input_modality"],
+            proposal["before_text"], initiator_role="emcee",
+        )
+    db.table("edit_proposals").update({"status": status}).eq("id", proposal_id).execute()
+    return {"status": status}
 
 
-@app.post("/api/events/{event_id}/pending-edits/{pending_id}/approve")
-def approve_pending(event_id: str, pending_id: str, body: DecisionRequest):
-    if body.initiator_role != "protocol":
-        raise HTTPException(status_code=403, detail="Only the Protocol Team can approve edits.")
-    return _decide_pending(_db(), event_id, pending_id, "approved")
-
-
-@app.post("/api/events/{event_id}/pending-edits/{pending_id}/reject")
-def reject_pending(event_id: str, pending_id: str, body: DecisionRequest):
-    if body.initiator_role != "protocol":
-        raise HTTPException(status_code=403, detail="Only the Protocol Team can reject edits.")
-    return _decide_pending(_db(), event_id, pending_id, "rejected")
-
-
-@app.get("/api/events/{event_id}/pending-edits")
-def list_pending(event_id: str):
+@app.get("/api/events/{event_id}/proposals")
+def list_proposals(event_id: str):
     db = _db()
     _get_event(db, event_id)
     resp = (
-        db.table("pending_edits")
+        db.table("edit_proposals")
         .select("*")
         .eq("event_id", event_id)
         .order("created_at", desc=True)
@@ -482,8 +645,8 @@ def delete_section(section_id: str):
     resp = db.table("script_sections").select("*, events(status)").eq("id", section_id).single().execute()
     if not resp.data:
         raise HTTPException(status_code=404, detail="Section not found")
-    if resp.data["events"]["status"] != "Preparation":
-        raise HTTPException(status_code=403, detail="Section deletion is allowed only during Preparation.")
+    if resp.data["events"]["status"] != "Idle":
+        raise HTTPException(status_code=403, detail="Section deletion is allowed only during Idle.")
     db.table("script_sections").delete().eq("id", section_id).execute()
     return {"deleted": True}
 
@@ -523,7 +686,7 @@ def _compute_analytics(db, event: dict) -> dict:
         .data
         or []
     )
-    prep = [l for l in logs if l["lifecycle_state"] == "Preparation"]
+    prep = [l for l in logs if l["lifecycle_state"] == "Idle"]
     live = [l for l in logs if l["lifecycle_state"] == "Live"]
 
     snapshots = (
@@ -553,11 +716,11 @@ def _compute_analytics(db, event: dict) -> dict:
 
     return {
         "total_edits": len(logs),
-        "preparation_edits": len(prep),
+        "idle_edits": len(prep),
         "live_edits": len(live),
         "percentage_modified": pct,
         "most_edited_section": most,
-        "preparation_logs": prep,
+        "idle_logs": prep,
         "live_logs": live,
     }
 
@@ -583,12 +746,12 @@ def export_postmortem(event_id: str, format: str = Query(pattern="^(docx|pdf)$")
 
     if format == "docx":
         data = exporters.build_postmortem_docx(
-            event, analytics, analytics["preparation_logs"], analytics["live_logs"], summary
+            event, analytics, analytics["idle_logs"], analytics["live_logs"], summary
         )
         media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
         data = exporters.build_postmortem_pdf(
-            event, analytics, analytics["preparation_logs"], analytics["live_logs"], summary
+            event, analytics, analytics["idle_logs"], analytics["live_logs"], summary
         )
         media = "application/pdf"
     name = f"postmortem_{event['title'][:30]}.{format}"
@@ -604,6 +767,24 @@ def export_postmortem(event_id: str, format: str = Query(pattern="^(docx|pdf)$")
 def workspace_page(event_id: str):
     _get_event(_db(), event_id)  # validate id; 404 for unknown events
     with open("app/static/workspace.html", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page():
+    with open("app/static/login.html", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/hod/dashboard", response_class=HTMLResponse)
+def hod_dashboard_page():
+    with open("app/static/hod_dashboard.html", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/emcee/dashboard", response_class=HTMLResponse)
+def emcee_dashboard_page():
+    with open("app/static/emcee_dashboard.html", encoding="utf-8") as f:
         return f.read()
 
 

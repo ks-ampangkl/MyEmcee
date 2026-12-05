@@ -1,74 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Emcee Protocol Script System</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<style>
-  .cue-badge { display:inline-block; background:#0d47a1; color:#fff; border-radius:6px;
-               padding:1px 8px; margin:1px; font-size:0.75em; font-weight:600; }
-</style>
-</head>
-<body class="bg-slate-100 min-h-screen">
-<header class="bg-white shadow"><div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
-  <h1 class="text-2xl font-bold">🎤 Emcee Protocol Script System</h1>
-  <button id="newBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg">+ New Event</button>
-</div></header>
-
-<main class="max-w-5xl mx-auto px-4 py-8">
-  <div id="grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-</main>
-
-<div id="modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl p-6 w-full max-w-md space-y-3">
-    <h2 class="text-xl font-bold">New Event</h2>
-    <input id="evTitle" class="w-full border rounded-lg p-2" placeholder="Event title">
-    <input id="evType" class="w-full border rounded-lg p-2" placeholder="Event type (Formal Government / Corporate / Awards / custom)">
-    <select id="evLang" class="w-full border rounded-lg p-2">
-      <option value="BM">Bahasa Melayu (BM)</option>
-      <option value="EN">English (EN)</option>
-    </select>
-    <div class="flex gap-2 justify-end">
-      <button id="cancelBtn" class="px-4 py-2 rounded-lg bg-slate-200">Cancel</button>
-      <button id="createBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Create</button>
-    </div>
-    <p id="err" class="text-sm text-red-600 hidden"></p>
-  </div>
-</div>
-
+<head><meta charset="UTF-8"><title>Redirecting…</title></head>
+<body>
 <script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-
-const statusColor = { Preparation: "bg-amber-100 text-amber-800", Live: "bg-red-100 text-red-700", Ended: "bg-slate-200 text-slate-600" };
-
-async function load() {
-  // Phase-1 scaffold uses a lightweight list endpoint
-  const res = await fetch("/api/events-list").catch(() => null);
-  const events = res && res.ok ? await res.json() : [];
-  $("grid").innerHTML = events.length ? events.map(e => `
-    <a href="/event/${e.id}" class="block bg-white rounded-2xl shadow p-4 hover:shadow-lg transition">
-      <h3 class="font-bold truncate">${esc(e.title)}</h3>
-      <p class="text-sm text-slate-500">${esc(e.event_type)}</p>
-      <div class="flex gap-2 mt-2 items-center">
-        <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">${esc(e.language)}</span>
-        <span class="text-xs font-bold px-2 py-0.5 rounded-full ${statusColor[e.status] || ""}">${esc(e.status)}</span>
-      </div>
-      <p class="text-xs text-slate-400 mt-2">Updated ${esc(String(e.updated_at || "").slice(0, 16).replace("T", " "))}</p>
-    </a>`).join("")
-    : `<p class="text-slate-400 col-span-3">No events yet — click “+ New Event”.</p>`;
-}
-
-$("newBtn").onclick = () => $("modal").classList.remove("hidden");
-$("cancelBtn").onclick = () => $("modal").classList.add("hidden");
-$("createBtn").onclick = async () => {
-  const res = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: $("evTitle").value.trim(), event_type: $("evType").value.trim() || "Custom", language: $("evLang").value }) });
-  if (!res.ok) { const e = await res.json().catch(()=>({detail:"Failed"})); $("err").textContent = e.detail || "Failed"; $("err").classList.remove("hidden"); return; }
-  const ev = await res.json();
-  location.href = `/event/${ev.id}`;
-};
-load();
+  // Phase 2 entry point: everything goes through the role-sliding login portal.
+  const user = sessionStorage.getItem("user");
+  if (user) {
+    const u = JSON.parse(user);
+    location.href = u.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+  } else {
+    location.href = "/login";
+  }
 </script>
 </body>
 </html>
