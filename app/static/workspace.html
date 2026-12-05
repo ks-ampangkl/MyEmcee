@@ -218,6 +218,7 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
     </section>
   </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const eventId = location.pathname.split("/")[2];
 const USER = JSON.parse(sessionStorage.getItem("user") || "null");
@@ -596,7 +597,7 @@ $("pmExportBtn").onclick = () =>
 
 // ---------- boot
 (async () => {
-  await initRealtime();
+  initRealtime().catch(e => console.warn("Realtime unavailable:", e.message));
   await loadEvent();
   renderHeader();
   await loadSections();
