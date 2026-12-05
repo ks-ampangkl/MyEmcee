@@ -1,0 +1,18 @@
+INFO:     Will watch for changes in these directories: ['C:\\Users\\KUGAANN\\.ilmucode\\workspace\\default\\MyEmcee']
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [33676] using WatchFiles
+INFO:     Started server process [34856]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     127.0.0.1:49261 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49264 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49267 - "POST /api/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49270 - "GET /api/emcee/5f3eb040-d7fb-4714-92ba-c3b4d9cec040/dashboard HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49273 - "POST /api/emcee/requests/eb988e64-d7c4-49e0-9978-c927a277a4a2/respond HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49276 - "PATCH /api/events/538beec3-403f-471e-8abe-728ba62870f2/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49280 - "POST /api/sections/0b25d097-9caa-4673-b7cc-9d1a3825646c/commit-edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49283 - "POST /api/proposals/39b398ad-6318-4106-a48b-21c7adf5c294/resolve HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49286 - "POST /api/sections/0b25d097-9caa-4673-b7cc-9d1a3825646c/commit-edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49289 - "POST /api/proposals/95296780-506f-4614-9fbb-4a98911ee9bb/resolve HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49293 - "PATCH /api/events/538beec3-403f-471e-8abe-728ba62870f2/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57603 - "GET /api/events/538beec3-403f-471e-8abe-728ba62870f2/analytics HTTP/1.1" 200 OK
