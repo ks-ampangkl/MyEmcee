@@ -250,7 +250,7 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
 const eventId = location.pathname.split("/")[2];
 const USER = JSON.parse(sessionStorage.getItem("user") || "null");
 if (!USER) location.href = "/login";
-const ROLE = USER.role === "hod" ? "protocol" : "emcee";
+const ROLE = (USER.role === "protocol_lead" || USER.role === "both" && USER.active_role === "protocol_lead") ? "protocol" : "emcee";
 let EVENT = null, SECTIONS = [], TARGET_ID = null, PENDING = null,
     RECORDING = false, MEDIA = null, CHUNKS = [], REC = null, PENDING_EDITS = [];
 
@@ -294,7 +294,7 @@ function renderHeader() {
   });
   $("postmortemTabWrap").classList.toggle("hidden", EVENT.status !== "Ended");
   const btn = $("advanceBtn");
-  if (USER.role === "hod") {
+  if (USER.role === "protocol_lead" || USER.role === "both") {
     if (EVENT.status === "Idle") { btn.textContent = "Go Live"; btn.classList.remove("hidden"); }
     else if (EVENT.status === "Live") { btn.textContent = "End Event"; btn.classList.remove("hidden"); }
     else btn.classList.add("hidden");

@@ -7,7 +7,8 @@
   const user = sessionStorage.getItem("user");
   if (user) {
     const u = JSON.parse(user);
-    location.href = u.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+    const active = u.role === "both" ? (u.active_role || "emcee") : u.role;
+    location.href = active === "protocol_lead" ? "/protocol/dashboard" : "/emcee/dashboard";
   } else {
     location.href = "/login";
   }
