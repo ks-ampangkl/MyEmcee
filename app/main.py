@@ -308,7 +308,10 @@ def create_event(body: EventCreate):
 @app.post("/api/events/{event_id}/request-emcee")
 def request_emcee(event_id: str, body: RequestEmcee):
     db = _db()
-    _get_event(db, event_id)
+    event = _get_event(db, event_id)
+    # Staffing lock: no additions once the event leaves Planning.
+    if event["status"] != "Idle":
+        raise HTTPException(status_code=400, detail="Cannot add or request emcees once an event is Live or Ended.")
     existing = (
         db.table("event_emcees")
         .select("id,status")
@@ -318,7 +321,7 @@ def request_emcee(event_id: str, body: RequestEmcee):
         .data
     )
     if existing and existing[0]["status"] in ("Pending", "Accepted"):
-        raise HTTPException(status_code=409, detail="Emcee already requested for this event.")
+        raise HTTPException(status_code=400, detail="Emcee already requested for this event.")
     # 5-slot cap on active (Pending + Accepted) invitations; Rejected frees a slot.
     active = (
         db.table("event_emcees")
@@ -391,7 +394,7 @@ def get_event(event_id: str):
     event = _get_event(db, event_id)
     reqs = (
         db.table("event_emcees")
-        .select("id,emcee_id,status,users(full_name)")
+        .select("id,emcee_id,status,users(full_name,matric_num)")
         .eq("event_id", event_id)
         .execute()
         .data

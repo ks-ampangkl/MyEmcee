@@ -142,6 +142,15 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
         <div id="wsRequestedChips" class="mt-3 flex flex-wrap gap-2"></div>
       </section>
 
+      <!-- Confirmed Emcees (Phase 3.1) -->
+      <section id="confirmedPanel" class="hidden rounded-lg border border-confirmed-text/30 bg-surface p-6 shadow-sm">
+        <div class="flex items-center gap-2.5 mb-3">
+          <span class="material-symbols-outlined text-confirmed-text text-[20px]" aria-hidden="true">groups</span>
+          <h2 class="font-headline text-headline-sm text-on-surface">Confirmed Emcees</h2>
+        </div>
+        <div id="confirmedList" class="flex flex-col gap-2"></div>
+      </section>
+
       <!-- VIP & Salutasi Cheat-Sheet -->
       <section id="vipCard" class="rounded-md border border-gold-border bg-gold-surface p-5">
         <div class="flex items-center justify-between">
@@ -161,34 +170,36 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
       <div id="sectionsList" class="flex flex-col gap-5"></div>
     </main>
 
-    <!-- RIGHT CO-PILOT PANEL (~30%) -->
-    <aside id="chatPanel" class="col-span-3 border-l border-border-hairline bg-surface flex flex-col">
-      <!-- Target Banner -->
-      <div class="border-b border-border-hairline bg-canvas px-5 py-3.5">
+    <!-- RIGHT CO-PILOT PANEL (~30%) — viewport-sticky -->
+    <aside id="chatPanel" class="col-span-3 sticky top-[64px] h-[calc(100vh-64px)] border-l border-border-hairline bg-surface flex flex-col overflow-hidden">
+      <!-- Target Banner (pinned top) -->
+      <div class="shrink-0 border-b border-border-hairline bg-canvas px-5 py-3.5">
         <p id="chatTargetBanner" class="font-label text-label-md text-primary">Select a section to target the Co-Pilot</p>
       </div>
 
-      <!-- Chat & Diff Stream -->
-      <div id="chatHistory" class="flex-1 p-5 flex flex-col gap-4 overflow-y-auto"></div>
+      <!-- Scrollable Middle: chat history + diff + approvals -->
+      <div id="chatScrollZone" class="flex-1 min-h-0 overflow-y-auto flex flex-col">
+        <div id="chatHistory" class="p-5 flex flex-col gap-4"></div>
 
-      <!-- Diff Card -->
-      <div id="diffCard" class="hidden border-t border-border-hairline bg-canvas p-5 flex flex-col gap-3">
-        <p class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Proposed Revision</p>
-        <div id="diffBefore" class="rounded bg-error-surface/70 px-3 py-2 font-body text-body-sm text-error-text line-through max-h-32 overflow-y-auto whitespace-pre-wrap"></div>
-        <div id="diffAfter" class="rounded bg-confirmed-surface px-3 py-2 font-body text-body-sm text-confirmed-text max-h-48 overflow-y-auto whitespace-pre-wrap"></div>
-        <div class="flex items-center gap-2 pt-1">
-          <button id="applyBtn" type="button" class="flex-1 rounded bg-primary px-3 py-1.5 font-label text-label-sm text-on-primary hover:bg-primary-hover transition-colors duration-state-change">Confirm &amp; Apply</button>
-          <button id="discardBtn" type="button" class="rounded border border-border-hairline bg-surface px-3 py-1.5 font-label text-label-sm text-on-surface-muted hover:bg-surface/50">Discard</button>
+        <!-- Diff Card -->
+        <div id="diffCard" class="hidden border-t border-border-hairline bg-canvas p-5 flex flex-col gap-3">
+          <p class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Proposed Revision</p>
+          <div id="diffBefore" class="rounded bg-error-surface/70 px-3 py-2 font-body text-body-sm text-error-text line-through max-h-32 overflow-y-auto whitespace-pre-wrap"></div>
+          <div id="diffAfter" class="rounded bg-confirmed-surface px-3 py-2 font-body text-body-sm text-confirmed-text max-h-48 overflow-y-auto whitespace-pre-wrap"></div>
+          <div class="flex items-center gap-2 pt-1">
+            <button id="applyBtn" type="button" class="flex-1 rounded bg-primary px-3 py-1.5 font-label text-label-sm text-on-primary hover:bg-primary-hover transition-colors duration-state-change">Confirm &amp; Apply</button>
+            <button id="discardBtn" type="button" class="rounded border border-border-hairline bg-surface px-3 py-1.5 font-label text-label-sm text-on-surface-muted hover:bg-surface/50">Discard</button>
+          </div>
+        </div>
+
+        <!-- Pending Approvals -->
+        <div id="pendingWrap" class="hidden border-t border-border-hairline bg-canvas p-5 max-h-64 overflow-y-auto">
+          <div id="pendingList" class="flex flex-col gap-3"></div>
         </div>
       </div>
 
-      <!-- Pending Approvals -->
-      <div id="pendingWrap" class="hidden border-t border-border-hairline bg-canvas p-5 max-h-64 overflow-y-auto">
-        <div id="pendingList" class="flex flex-col gap-3"></div>
-      </div>
-
-      <!-- Input Composer -->
-      <div class="border-t border-border-hairline bg-surface p-4 flex flex-col gap-3">
+      <!-- Input Composer (pinned bottom) -->
+      <div class="shrink-0 border-t border-border-hairline bg-surface p-4 flex flex-col gap-3">
         <div id="pendingSlot"></div>
         <div class="flex items-center gap-2">
           <input id="chatInput" type="text" placeholder="Instruct Co-Pilot to adjust tone or cues..." class="flex-1 rounded-full border border-border-hairline bg-canvas px-4 py-2 font-body text-body-sm placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -260,6 +271,8 @@ async function initRealtime() {
         filter: "event_id=eq." + eventId }, () => loadSections())
     .on("postgres_changes", { event: "*", schema: "public", table: "edit_proposals",
         filter: "event_id=eq." + eventId }, () => { loadPending(); chatMsg("Pending approvals updated.", false); })
+    .on("postgres_changes", { event: "*", schema: "public", table: "event_emcees",
+        filter: "event_id=eq." + eventId }, () => { refreshStaffing(); chatMsg("Staffing update received.", false); })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
         filter: "id=eq." + eventId }, (p) => { EVENT = { ...EVENT, ...p.new }; renderHeader(); })
     .subscribe();
@@ -458,7 +471,7 @@ function chatMsg(text, mine) {
     : "self-start max-w-[95%] rounded-lg border border-border-hairline bg-canvas px-4 py-2.5 text-on-surface font-body text-body-sm";
   div.textContent = text;
   $("chatHistory").appendChild(div);
-  $("chatHistory").scrollTop = $("chatHistory").scrollHeight;
+  $("chatScrollZone").scrollTop = $("chatScrollZone").scrollHeight;
 }
 $("sendBtn").onclick = sendInstruction;
 $("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendInstruction(); });
@@ -620,21 +633,68 @@ $("pmClose").onclick = () => $("postmortemModal").classList.add("hidden");
 $("pmExportBtn").onclick = () =>
   window.open(`/api/events/${eventId}/export/postmortem?format=${$("pmExport").value}`, "_blank");
 
-// ---------- fallback staffing (FR-C1)
+// ---------- fallback staffing (Phase 3.1 state machine)
+function staffingMap() {
+  // emcee_id -> status for this event (Pending | Accepted | Rejected)
+  const map = {};
+  for (const r of (EVENT.event_emcees || [])) map[r.emcee_id] = r.status;
+  return map;
+}
+function activeSlotCount() {
+  return (EVENT.event_emcees || []).filter(r => r.status === "Pending" || r.status === "Accepted").length;
+}
+function renderStaffingPanelVisibility() {
+  // FR-2.1/2.3: search+request only for Protocol Lead during Idle; confirmed panel persists.
+  const isPL = USER.role === "protocol_lead";
+  const idle = EVENT.status === "Idle";
+  // Drop locally-optimistic entries once the server knows their status.
+  for (const id of [...SELECTED_EMCEES.keys()]) {
+    if (staffingMap()[id]) SELECTED_EMCEES.delete(id);
+  }
+  $("staffingPanel").classList.toggle("hidden", !(isPL && idle));
+  renderConfirmedPanel();
+  if (isPL && idle) { $("wsSlotCount").textContent = activeSlotCount() + SELECTED_EMCEES.size; loadWsSearch(); }
+}
+function renderConfirmedPanel() {
+  const confirmed = (EVENT.event_emcees || []).filter(r => r.status === "Accepted");
+  const panel = $("confirmedPanel");
+  if (!confirmed.length) { panel.classList.add("hidden"); return; }
+  panel.classList.remove("hidden");
+  $("confirmedList").innerHTML = confirmed.map(r => {
+    const u = r.users || {};
+    return `<div class="flex items-center justify-between rounded border border-confirmed-text/20 bg-confirmed-surface px-4 py-2.5">
+      <span class="font-body text-body-md text-on-surface"><b>${esc(u.full_name || "Emcee")}</b><span class="text-on-surface-muted"> • ${esc(u.matric_num || "—")}</span></span>
+      <span class="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 font-label text-label-sm text-confirmed-text">
+        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>Accepted</span>
+    </div>`;
+  }).join("");
+}
 const SELECTED_EMCEES = new Map();
 let wsDebounce = null;
 $("wsSearchBox").addEventListener("input", () => { clearTimeout(wsDebounce); wsDebounce = setTimeout(loadWsSearch, 250); });
 async function loadWsSearch() {
-  const q = $("wsSearchBox") ? $("wsSearchBox").value.trim() : "";
+  if ($("staffingPanel").classList.contains("hidden")) return;
+  const q = $("wsSearchBox").value.trim();
   const users = await fetch(`/api/users/emcees/search?q=${encodeURIComponent(q)}&exclude_user_id=${USER.user_id}`).then(r => r.json()).catch(() => []);
+  const statusMap = staffingMap();
+  const slots = activeSlotCount() + SELECTED_EMCEES.size;
   $("wsSearchResults").innerHTML = users.map(u => {
-    const requested = SELECTED_EMCEES.has(u.id) || (EVENT.event_emcees || []).some(r => r.emcee_id === u.id && r.status === "Pending");
-    const activeSlots = (EVENT.event_emcees || []).filter(r => r.status === "Pending" || r.status === "Accepted").length + SELECTED_EMCEES.size;
-    const capped = activeSlots >= 5 && !requested;
+    const st = statusMap[u.id]; // undefined | Pending | Accepted | Rejected
+    let btn;
+    if (st === "Accepted") {
+      btn = `<button class="rounded-full bg-confirmed-surface px-3 py-1 font-label text-label-sm text-confirmed-text cursor-default" disabled>
+        <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>Accepted</span></button>`;
+    } else if (st === "Pending" || SELECTED_EMCEES.has(u.id)) {
+      btn = `<button class="rounded-full bg-pending-surface px-3 py-1 font-label text-label-sm text-pending-text cursor-not-allowed" disabled>Requested</button>`;
+    } else {
+      const capped = slots >= 5;
+      const caption = st === "Rejected" ? '<span class="font-body text-body-sm text-on-surface-muted italic">Previously declined</span>' : "";
+      btn = `${caption}<button class="ws-request-btn rounded-full px-3 py-1 font-label text-label-sm ${capped ? "bg-idle-surface text-idle-text" : "bg-primary text-on-primary hover:bg-primary-hover"}"
+        data-id="${u.id}" data-name="${esc(u.full_name)}" data-matric="${esc(u.matric_num || "")}" ${capped ? "disabled" : ""}>${capped ? "Max 5 emcees reached" : "Request"}</button>`;
+    }
     return `<div class="flex items-center justify-between rounded border border-border-hairline bg-surface px-4 py-2.5">
       <span class="font-body text-body-md text-on-surface"><b>${esc(u.full_name)}</b><span class="text-on-surface-muted"> • ${esc(u.matric_num || u.username)}</span></span>
-      <button class="ws-request-btn rounded-full px-3 py-1 font-label text-label-sm ${requested ? "bg-pending-surface text-pending-text" : capped ? "bg-idle-surface text-idle-text" : "bg-primary text-on-primary hover:bg-primary-hover"}"
-        data-id="${u.id}" data-name="${esc(u.full_name)}" data-matric="${esc(u.matric_num || "")}" ${requested || capped ? "disabled" : ""}>${requested ? "Requested" : capped ? "Max 5 emcees reached" : "Request"}</button>
+      <span class="flex items-center gap-2">${btn}</span>
     </div>`;
   }).join("") || '<p class="font-body text-body-sm text-on-surface-muted">No matching emcees found.</p>';
   document.querySelectorAll(".ws-request-btn").forEach(b => b.onclick = () => requestEmcee(b.dataset.id, b.dataset.name, b.dataset.matric));
@@ -642,10 +702,13 @@ async function loadWsSearch() {
 async function requestEmcee(emceeId, name, matric) {
   if (SELECTED_EMCEES.has(emceeId)) return;
   try {
-    const res = await api(`/events/${eventId}/request-emcee`, { method: "POST", body: JSON.stringify({ emcee_id: emceeId }) });
+    await api(`/events/${eventId}/request-emcee`, { method: "POST", body: JSON.stringify({ emcee_id: emceeId }) });
     SELECTED_EMCEES.set(emceeId, { full_name: name, matric_num: matric });
     chatMsg(`Invitation sent to ${name}.`, false);
   } catch (e) { alert(e.message); }
+  await refreshStaffing();
+}
+async function refreshStaffing() {
   await loadEvent(); renderHeader(); renderStaffingPanelVisibility(); loadWsSearch();
 }
 
