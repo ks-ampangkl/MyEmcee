@@ -80,7 +80,7 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
             <p class="mt-1.5 font-mono text-mono-sm text-on-surface-muted tabular-nums">${fmt(ev.start_datetime)} → ${fmt(ev.end_datetime)}</p>
           </div>
           <div class="rounded bg-pending-surface px-3.5 py-2 text-pending-text">
-            <span class="font-label text-label-md">Requested by ${esc(ev.users ? ev.users.full_name : "HOD Protocol")}</span>
+            <span class="font-label text-label-md">Requested by ${esc(ev.users ? ev.users.full_name : "Protocol Lead")}</span>
           </div>
         </div>
         <footer class="mt-6 border-t border-border-hairline pt-4 grid grid-cols-2 gap-2">

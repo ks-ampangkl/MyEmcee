@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyEmcee — Create New Event</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
+  colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'] },
+  fontSize: { 'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-md':['13px',{lineHeight:'18px',fontWeight:'500'}] },
+  transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
+  transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
+} } };</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }</style>
+</head>
+<body class="bg-canvas text-on-surface font-body antialiased min-h-screen">
+<script>const USER = JSON.parse(sessionStorage.getItem("user") || "null");
+if (!USER || USER.role !== "protocol_lead") location.href = "/login"; const PAGE = "create";</script>
+<script>
+fetch('/static/_nav_protocol.html').then(r => r.text()).then(html => {
+  document.body.insertAdjacentHTML('afterbegin', html);
+  document.getElementById("navPill").style.transform = "translateX(100%)";
+  document.querySelectorAll(".nav-link").forEach(a => {
+    const active = a.dataset.nav === "create";
+    a.classList.toggle("text-on-podium", active);
+    a.classList.toggle("text-on-surface-muted", !active);
+  });
+  document.getElementById("whoami").textContent = USER.full_name + " • Protocol Lead";
+});
+</script>
+
+<main class="mx-auto max-w-[900px] px-8 py-10 flex flex-col gap-8">
+  <section class="rounded-lg border border-border-hairline bg-surface p-7 shadow-sm">
+    <div class="mb-6">
+      <h1 class="font-headline text-headline-lg text-on-surface">Create New Protocol Event</h1>
+      <p class="mt-1 font-body text-body-md text-on-surface-muted">Define the ceremony schedule, lock the script language, and search emcees to staff the event.</p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-5">
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">Event Name</span>
+        <input id="evTitle" type="text" placeholder="e.g. National Innovation Gala 2026" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">Event Type</span>
+        <input id="evType" type="text" placeholder="Formal Government Ceremony" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">Start Date &amp; Time</span>
+        <input id="evStart" type="datetime-local" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-mono text-mono-md tabular-nums focus:border-primary focus:outline-none">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">End Date &amp; Time</span>
+        <input id="evEnd" type="datetime-local" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-mono text-mono-md tabular-nums focus:border-primary focus:outline-none">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-on-surface">Script Language (locked per event)</span>
+        <select id="evLang" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md focus:border-primary focus:outline-none">
+          <option value="BM">Bahasa Melayu (BM)</option>
+          <option value="EN">English (EN)</option>
+        </select>
+      </label>
+      <div class="flex flex-col gap-1.5 justify-end">
+        <span class="font-label text-label-md text-on-surface">Requested Emcees</span>
+        <div class="inline-flex w-max items-center gap-2 rounded-full bg-cue-surface px-4 py-2 text-cue-text">
+          <span class="font-label text-label-md">Requested Emcees: <b id="slotCount">0</b> / 5</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-6 border-t border-border-hairline pt-6 flex flex-col gap-3">
+      <span class="font-label text-label-md text-on-surface">Available Emcees</span>
+      <input id="searchBox" type="text" placeholder="Search emcee by name or matric number, e.g., Farah A22EC..." class="w-full rounded border border-border-hairline bg-surface px-4 py-2.5 font-body text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+      <div id="searchResults" class="flex flex-col gap-2"></div>
+      <div id="requestedChips" class="flex flex-wrap gap-2"></div>
+      <p id="err" class="hidden font-body text-body-sm text-error-text"></p>
+      <button id="createBtn" type="button" class="mt-2 w-full inline-flex items-center justify-center gap-2 rounded bg-primary px-6 py-3.5 text-on-primary shadow-md transition-all duration-state-change ease-state-change hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">auto_awesome</span>
+        <span class="font-label text-label-lg">Initialize Event</span>
+      </button>
+    </div>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const SELECTED = new Map(); // id -> {full_name, matric_num}
+
+  function renderSlots() {
+    $("slotCount").textContent = SELECTED.size;
+    $("requestedChips").innerHTML = [...SELECTED.values()].map(u =>
+      `<span class="inline-flex items-center gap-2 rounded-full bg-pending-surface pl-3 pr-1.5 py-1 font-label text-label-sm text-pending-text">
+        ${esc(u.full_name)}${u.matric_num ? " • " + esc(u.matric_num) : ""}
+        <button class="remove-chip rounded-full hover:bg-pending-text/10 px-1" data-id="${u.id}" aria-label="Remove">×</button></span>`).join("");
+    document.querySelectorAll(".remove-chip").forEach(b => b.onclick = () => { SELECTED.delete(b.dataset.id); renderSlots(); });
+    // disable request buttons when cap reached
+    const capped = SELECTED.size >= 5;
+    document.querySelectorAll(".request-btn").forEach(b => {
+      b.disabled = capped || b.dataset.requested === "true";
+      b.textContent = b.dataset.requested === "true" ? "Requested" : (capped ? "Max 5 emcees reached" : "Request");
+    });
+  }
+
+  let debounce = null;
+  $("searchBox").addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(doSearch, 250);
+  });
+  async function doSearch() {
+    const q = $("searchBox").value.trim();
+    const res = await fetch(`/api/users/emcees/search?q=${encodeURIComponent(q)}&exclude_user_id=${USER.user_id}`);
+    const users = await res.json();
+    $("searchResults").innerHTML = users.length ? users.map(u => {
+      const already = SELECTED.has(u.id);
+      return `<div class="flex items-center justify-between rounded border border-border-hairline bg-surface px-4 py-2.5">
+        <span class="font-body text-body-md text-on-surface"><b>${esc(u.full_name)}</b><span class="text-on-surface-muted"> • ${esc(u.matric_num || u.username)}</span></span>
+        <button class="request-btn rounded-full px-3 py-1 font-label text-label-sm ${already ? "bg-pending-surface text-pending-text" : "bg-primary text-on-primary hover:bg-primary-hover"}" data-id="${u.id}" data-name="${esc(u.full_name)}" data-matric="${esc(u.matric_num || "")}" data-requested="${already}" ${already ? "disabled" : ""}>${already ? "Requested" : "Request"}</button>
+      </div>`;
+    }).join("") : '<p class="font-body text-body-sm text-on-surface-muted">No matching emcees found.</p>';
+    document.querySelectorAll(".request-btn").forEach(b => b.onclick = () => {
+      if (SELECTED.size >= 5) return;
+      SELECTED.set(b.dataset.id, { full_name: b.dataset.name, matric_num: b.dataset.matric });
+      renderSlots(); doSearch();
+    });
+    renderSlots();
+  }
+  doSearch();
+
+  $("createBtn").onclick = async () => {
+    $("err").classList.add("hidden");
+    const payload = {
+      title: $("evTitle").value.trim(), event_type: $("evType").value.trim() || "Custom",
+      language: $("evLang").value, created_by: USER.user_id,
+      start_datetime: $("evStart").value ? new Date($("evStart").value).toISOString() : null,
+      end_datetime: $("evEnd").value ? new Date($("evEnd").value).toISOString() : null,
+      emcee_ids: [...SELECTED.keys()],
+    };
+    if (!payload.title) { $("err").textContent = "Event Name is required."; $("err").classList.remove("hidden"); return; }
+    const res = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    if (!res.ok) { const e = await res.json().catch(() => ({ detail: "Create failed" })); $("err").textContent = e.detail || "Create failed"; $("err").classList.remove("hidden"); return; }
+    const ev = await res.json();
+    location.href = `/event/${ev.id}`; // immediate workspace redirect (FR-B2.3)
+  };
+</script>
+</body></html>

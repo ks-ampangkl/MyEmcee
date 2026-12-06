@@ -6,8 +6,8 @@
   <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
 globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
   colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
-  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'],'metric':['"JetBrains Mono"','sans-serif'] },
-  fontSize: { 'display-lg':['36px',{lineHeight:'44px',letterSpacing:'-0.5px',fontWeight:'600'}],'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'title-md':['16px',{lineHeight:'24px',fontWeight:'600'}],'body-lg':['16px',{lineHeight:'26px'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}] },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'] },
+  fontSize: { 'display-lg':['36px',{lineHeight:'44px',letterSpacing:'-0.5px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}] },
   transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
   transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
 } } };</script>
@@ -17,13 +17,11 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
 </head>
 <body class="bg-canvas text-on-surface font-body antialiased">
   <main class="min-h-screen w-full flex flex-col items-center justify-center px-6 py-12 bg-[radial-gradient(circle_at_50%_18%,rgba(197,160,89,0.10),transparent_58%)]">
-    <!-- Brand Wordmark -->
     <div class="mb-8 text-center">
       <h1 class="font-display text-display-lg text-on-surface tracking-tight">MyEmcee</h1>
       <div class="mx-auto mt-2 h-0.5 w-16 rounded-full bg-gold"></div>
     </div>
 
-    <!-- Main Auth Card -->
     <section class="w-full max-w-[460px] rounded-lg border border-border-hairline bg-surface shadow-xl overflow-hidden">
       <!-- Dark Header Panel with 2-Slide Switcher -->
       <div class="bg-podium text-on-podium px-8 pt-7 pb-6">
@@ -39,14 +37,12 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
             <div class="w-1/2 pl-4">
               <div class="flex items-center gap-2.5 mb-2">
                 <span class="material-symbols-outlined text-gold text-[22px]" aria-hidden="true">assignment</span>
-                <h2 class="font-headline text-headline-md text-on-podium">HOD Protocol Portal</h2>
+                <h2 class="font-headline text-headline-md text-on-podium">Protocol Lead Portal</h2>
               </div>
               <p class="font-body text-body-sm text-on-podium/75">Create events &amp; staff your emcees</p>
             </div>
           </div>
         </div>
-
-        <!-- Sleek Pill Toggle -->
         <div class="relative mt-6 grid grid-cols-2 rounded-full bg-on-podium/10 p-1">
           <div id="pill-highlight" class="absolute top-1 left-1 h-[calc(100%-8px)] w-[calc(50%-4px)] rounded-full bg-gold transition-transform duration-slider-glide ease-slider-glide"></div>
           <button id="btn-emcee" type="button" class="relative z-10 rounded-full py-2 font-label text-label-md text-podium transition-colors duration-state-change">Emcee</button>
@@ -56,17 +52,22 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
 
       <!-- White Body Section -->
       <div class="p-8 bg-surface">
-        <form class="flex flex-col gap-4" onsubmit="return false;">
+        <!-- Success banner (post-registration) -->
+        <div id="successBanner" class="hidden mb-4 flex items-start gap-2.5 rounded border border-confirmed-text/20 bg-confirmed-surface px-3.5 py-2.5 text-confirmed-text">
+          <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">check_circle</span>
+          <p class="font-body text-body-sm">Account created successfully. Please sign in with your new credentials.</p>
+        </div>
+
+        <form id="loginForm" class="flex flex-col gap-4" onsubmit="return false;">
           <label class="flex flex-col gap-1.5">
             <span class="font-label text-label-md text-on-surface">Username</span>
-            <input id="username" type="text" placeholder="Enter your username" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            <input id="username" type="text" placeholder="Enter your username" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
           </label>
           <label class="flex flex-col gap-1.5">
             <span class="font-label text-label-md text-on-surface">Password</span>
-            <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded border border-border-hairline bg-surface px-3.5 py-2.5 font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
           </label>
 
-          <!-- Inline Portal-Aware Error Alert -->
           <div id="err" role="alert" class="hidden flex items-start gap-2.5 rounded border border-error-text/20 bg-error-surface px-3.5 py-2.5 text-error-text">
             <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">error</span>
             <p id="errText" class="font-body text-body-sm"></p>
@@ -94,9 +95,37 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
           </button>
         </div>
 
-        <footer class="mt-6 border-t border-border-hairline pt-4 text-center">
-          <p class="font-mono text-mono-sm text-on-surface-muted leading-relaxed">hod_amirul, hod_sarah, emcee_farah, emcee_daniel, emcee_aisyah • Password: pass123</p>
-        </footer>
+        <!-- Expandable Register Account -->
+        <div class="mt-6 border-t border-border-hairline pt-4">
+          <button id="regToggle" type="button" class="w-full flex items-center justify-center gap-2 font-label text-label-md text-primary hover:text-primary-hover transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+            <span id="regToggleLabel">Create an Account</span>
+          </button>
+          <form id="regForm" class="hidden mt-4 flex flex-col gap-3" onsubmit="return false;">
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Full Name</span>
+              <input id="regName" type="text" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Username</span>
+              <input id="regUsername" type="text" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Password</span>
+              <input id="regPassword" type="password" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Matric Number</span>
+              <input id="regMatric" type="text" placeholder="e.g. A22EC0108" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Course</span>
+              <input id="regCourse" type="text" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Email</span>
+              <input id="regEmail" type="email" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none"></label>
+            <label class="flex flex-col gap-1"><span class="font-label text-label-md text-on-surface">Role</span>
+              <select id="regRole" class="w-full rounded border border-border-hairline bg-surface px-3 py-2 font-body text-body-md focus:border-primary focus:outline-none">
+                <option value="emcee">Emcee</option>
+                <option value="protocol_lead">Protocol Lead</option>
+                <option value="both">Both (Emcee &amp; Protocol Lead)</option>
+              </select></label>
+            <p id="regErr" class="hidden font-body text-body-sm text-error-text"></p>
+            <button id="regSubmit" type="submit" class="w-full inline-flex items-center justify-center rounded bg-podium px-5 py-2.5 text-on-podium shadow-sm transition-all duration-state-change hover:bg-on-surface">
+              <span class="font-label text-label-lg">Register Account</span>
+            </button>
+          </form>
+        </div>
       </div>
     </section>
   </main>
@@ -110,7 +139,7 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
       const btnEmcee = document.getElementById('btn-emcee');
       const btnHod = document.getElementById('btn-hod');
       document.getElementById('err').classList.add('hidden');
-      if (portal === 'hod') {
+      if (portal === 'protocol_lead') {
         slides.style.transform = 'translateX(-50%)';
         pill.style.transform = 'translateX(100%)';
         btnHod.classList.remove('text-on-podium/80'); btnHod.classList.add('text-podium');
@@ -123,14 +152,14 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
       }
     }
     document.getElementById('btn-emcee').onclick = () => switchPortal('emcee');
-    document.getElementById('btn-hod').onclick = () => switchPortal('hod');
+    document.getElementById('btn-hod').onclick = () => switchPortal('protocol_lead');
 
-    function showErr(msg) {
-      document.getElementById('errText').textContent = msg;
-      document.getElementById('err').classList.remove('hidden');
-    }
+    const show = (id) => document.getElementById(id).classList.remove('hidden');
+    const hide = (id) => document.getElementById(id).classList.add('hidden');
+    function showErr(msg) { document.getElementById('errText').textContent = msg; show('err'); }
+
     document.getElementById('signIn').onclick = async () => {
-      document.getElementById('err').classList.add('hidden');
+      hide('err');
       const res = await fetch("/api/auth/login", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: document.getElementById('username').value.trim(),
@@ -139,10 +168,40 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
       if (!res.ok) { const e = await res.json().catch(() => ({ detail: "Sign in failed" })); return showErr(e.detail || "Sign in failed"); }
       const user = await res.json();
       sessionStorage.setItem("user", JSON.stringify(user));
-      location.href = user.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+      location.href = user.role === "protocol_lead" ? "/protocol/dashboard" : "/emcee/dashboard";
     };
+
+    document.getElementById('regToggle').onclick = () => {
+      const f = document.getElementById('regForm');
+      f.classList.toggle('hidden');
+      document.getElementById('regToggleLabel').textContent = f.classList.contains('hidden') ? "Create an Account" : "Hide Registration";
+    };
+
+    document.getElementById('regSubmit').onclick = async () => {
+      hide('regErr');
+      const payload = {
+        full_name: document.getElementById('regName').value.trim(),
+        username: document.getElementById('regUsername').value.trim(),
+        password: document.getElementById('regPassword').value,
+        matric_num: document.getElementById('regMatric').value.trim(),
+        course: document.getElementById('regCourse').value.trim(),
+        email: document.getElementById('regEmail').value.trim(),
+        role: document.getElementById('regRole').value,
+      };
+      const res = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (!res.ok) { const e = await res.json().catch(() => ({ detail: "Registration failed" }));
+        const p = document.getElementById('regErr'); p.textContent = e.detail || "Registration failed"; show('regErr'); return; }
+      // Collapse registration, show success banner, pre-fill username for sign-in
+      document.getElementById('regForm').classList.add('hidden');
+      document.getElementById('regToggleLabel').textContent = "Create an Account";
+      document.getElementById('username').value = payload.username;
+      document.getElementById('password').value = "";
+      show('successBanner');
+      document.getElementById('username').focus();
+    };
+
     document.querySelectorAll(".social").forEach(b => b.onclick = () =>
-      showErr("Social OAuth requires provider Client IDs in production — use seeded test credentials for demo."));
+      showErr("Social OAuth requires provider Client IDs in production — use registered or seeded accounts for demo."));
     document.getElementById('password').addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById('signIn').click(); });
   </script>
 </body></html>

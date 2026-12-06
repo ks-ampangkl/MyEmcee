@@ -126,6 +126,22 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
         <p id="generateStatus" class="font-body text-body-sm text-on-surface-muted text-center"></p>
       </section>
 
+      <!-- Fallback Staffing: Search & Request Available Emcees (Idle, Protocol Lead, slots open) -->
+      <section id="staffingPanel" class="hidden rounded-lg border border-border-hairline bg-surface p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-primary text-[20px]" aria-hidden="true">person_search</span>
+            <h2 class="font-headline text-headline-sm text-on-surface">Search &amp; Request Available Emcees</h2>
+          </div>
+          <div class="inline-flex items-center gap-2 rounded-full bg-cue-surface px-3.5 py-1.5 text-cue-text">
+            <span class="font-label text-label-md">Requested Emcees: <b id="wsSlotCount">0</b> / 5</span>
+          </div>
+        </div>
+        <input id="wsSearchBox" type="text" placeholder="Search emcee by name or matric number, e.g., Farah A22EC..." class="w-full rounded border border-border-hairline bg-surface px-4 py-2.5 font-body text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+        <div id="wsSearchResults" class="mt-3 flex flex-col gap-2"></div>
+        <div id="wsRequestedChips" class="mt-3 flex flex-wrap gap-2"></div>
+      </section>
+
       <!-- VIP & Salutasi Cheat-Sheet -->
       <section id="vipCard" class="rounded-md border border-gold-border bg-gold-surface p-5">
         <div class="flex items-center justify-between">
@@ -270,12 +286,21 @@ function renderHeader() {
     else if (EVENT.status === "Live") { btn.textContent = "End Event"; btn.classList.remove("hidden"); }
     else btn.classList.add("hidden");
   } else btn.classList.add("hidden");
-  $("roleBadge").textContent = USER.role === "hod" ? "HOD Protocol" : "Emcee";
-  $("backBtn").href = USER.role === "hod" ? "/hod/dashboard" : "/emcee/dashboard";
+  $("roleBadge").textContent = USER.role === "protocol_lead" ? "Protocol Lead" : "Emcee";
+  $("backBtn").href = USER.role === "protocol_lead" ? "/protocol/dashboard" : "/emcee/dashboard";
   $("stageViewBtn").classList.toggle("hidden", ROLE !== "emcee");
   if (ROLE !== "emcee") exitStageView();
   $("stageExitTitle").textContent = EVENT.title;
   renderRoleLocks();
+  renderStaffingPanelVisibility();
+}
+function renderStaffingPanelVisibility() {
+  // FR-C1: panel shows for the Protocol Lead during Idle while slots are open.
+  const reqs = EVENT.event_emcees || [];
+  const activeSlots = reqs.filter(r => r.status === "Pending" || r.status === "Accepted").length;
+  const show = USER.role === "protocol_lead" && EVENT.status === "Idle" && activeSlots < 5;
+  $("staffingPanel").classList.toggle("hidden", !show);
+  if (show) { $("wsSlotCount").textContent = activeSlots + SELECTED_EMCEES.size; loadWsSearch(); }
 }
 function renderRoleLocks() {
   const emcee = ROLE === "emcee";
@@ -464,7 +489,7 @@ $("applyBtn").onclick = async () => {
       proposed_by_id: USER.user_id, proposed_by_name: USER.full_name }),
   }).catch(e => alert(e.message));
   PENDING = null; $("diffCard").classList.add("hidden");
-  chatMsg(res && res.queued_for_approval ? "Sent to the HOD Protocol for approval — you'll see the outcome here." : "Change applied.", false);
+  chatMsg(res && res.queued_for_approval ? "Sent to the Protocol Lead for approval — you'll see the outcome here." : "Change applied.", false);
   await loadSections(); await loadPending();
 };
 $("discardBtn").onclick = () => { PENDING = null; $("diffCard").classList.add("hidden"); chatMsg("Revision discarded.", false); };
@@ -491,7 +516,7 @@ function renderPending() {
             <div class="grid grid-cols-2 gap-2 pt-1">
               <button class="approve-btn rounded bg-confirmed-text px-3 py-1.5 font-label text-label-sm text-on-primary hover:opacity-90 transition-opacity" data-id="${p.id}">Approve &amp; Commit</button>
               <button class="reject-btn rounded border border-error-text/30 bg-error-surface px-3 py-1.5 font-label text-label-sm text-error-text hover:bg-error-text hover:text-on-primary transition-colors" data-id="${p.id}">Reject</button>
-            </div>` : `<p class="font-label text-label-sm text-on-surface-muted">Awaiting HOD Protocol decision…</p>`}
+            </div>` : `<p class="font-label text-label-sm text-on-surface-muted">Awaiting Protocol Lead decision…</p>`}
         </div>`).join("");
     } else if (emcee) {
       html = '<p class="font-body text-body-sm text-on-surface-muted">No changes awaiting approval.</p>';
@@ -572,7 +597,7 @@ $("postmortemTab").onclick = async () => {
           ${logs.length ? logs.map(l => `<tr>
             <td class="px-5 py-3 font-mono text-mono-sm text-on-surface-muted tabular-nums">${esc(String(l.created_at).slice(0, 16).replace("T", " "))}</td>
             <td class="px-5 py-3 font-semibold text-on-surface">${esc(l.section_title)}</td>
-            <td class="px-5 py-3 ${l.initiator_role === "emcee" ? "text-primary font-medium" : "text-on-surface-muted"}">${l.initiator_role === "emcee" ? "Emcee" : "HOD Protocol"}</td>
+            <td class="px-5 py-3 ${l.initiator_role === "emcee" ? "text-primary font-medium" : "text-on-surface-muted"}">${l.initiator_role === "emcee" ? "Emcee" : "Protocol Lead"}</td>
             <td class="px-5 py-3 text-on-surface-muted line-through">${esc(l.before_text.slice(0, 80))}</td>
             <td class="px-5 py-3 text-confirmed-text">${esc(l.after_text.slice(0, 80))}</td>
           </tr>`).join("") : '<tr><td colspan="5" class="px-5 py-3 text-on-surface-muted">None recorded.</td></tr>'}
@@ -594,6 +619,35 @@ $("postmortemTab").onclick = async () => {
 $("pmClose").onclick = () => $("postmortemModal").classList.add("hidden");
 $("pmExportBtn").onclick = () =>
   window.open(`/api/events/${eventId}/export/postmortem?format=${$("pmExport").value}`, "_blank");
+
+// ---------- fallback staffing (FR-C1)
+const SELECTED_EMCEES = new Map();
+let wsDebounce = null;
+$("wsSearchBox").addEventListener("input", () => { clearTimeout(wsDebounce); wsDebounce = setTimeout(loadWsSearch, 250); });
+async function loadWsSearch() {
+  const q = $("wsSearchBox") ? $("wsSearchBox").value.trim() : "";
+  const users = await fetch(`/api/users/emcees/search?q=${encodeURIComponent(q)}&exclude_user_id=${USER.user_id}`).then(r => r.json()).catch(() => []);
+  $("wsSearchResults").innerHTML = users.map(u => {
+    const requested = SELECTED_EMCEES.has(u.id) || (EVENT.event_emcees || []).some(r => r.emcee_id === u.id && r.status === "Pending");
+    const activeSlots = (EVENT.event_emcees || []).filter(r => r.status === "Pending" || r.status === "Accepted").length + SELECTED_EMCEES.size;
+    const capped = activeSlots >= 5 && !requested;
+    return `<div class="flex items-center justify-between rounded border border-border-hairline bg-surface px-4 py-2.5">
+      <span class="font-body text-body-md text-on-surface"><b>${esc(u.full_name)}</b><span class="text-on-surface-muted"> • ${esc(u.matric_num || u.username)}</span></span>
+      <button class="ws-request-btn rounded-full px-3 py-1 font-label text-label-sm ${requested ? "bg-pending-surface text-pending-text" : capped ? "bg-idle-surface text-idle-text" : "bg-primary text-on-primary hover:bg-primary-hover"}"
+        data-id="${u.id}" data-name="${esc(u.full_name)}" data-matric="${esc(u.matric_num || "")}" ${requested || capped ? "disabled" : ""}>${requested ? "Requested" : capped ? "Max 5 emcees reached" : "Request"}</button>
+    </div>`;
+  }).join("") || '<p class="font-body text-body-sm text-on-surface-muted">No matching emcees found.</p>';
+  document.querySelectorAll(".ws-request-btn").forEach(b => b.onclick = () => requestEmcee(b.dataset.id, b.dataset.name, b.dataset.matric));
+}
+async function requestEmcee(emceeId, name, matric) {
+  if (SELECTED_EMCEES.has(emceeId)) return;
+  try {
+    const res = await api(`/events/${eventId}/request-emcee`, { method: "POST", body: JSON.stringify({ emcee_id: emceeId }) });
+    SELECTED_EMCEES.set(emceeId, { full_name: name, matric_num: matric });
+    chatMsg(`Invitation sent to ${name}.`, false);
+  } catch (e) { alert(e.message); }
+  await loadEvent(); renderHeader(); renderStaffingPanelVisibility(); loadWsSearch();
+}
 
 // ---------- boot
 (async () => {

@@ -1,0 +1,33 @@
+<!-- Shared Protocol Lead nav bar snippet: expects USER, PAGE (active key) defined -->
+<header class="sticky top-0 z-30 h-16 border-b border-border-hairline bg-surface/90 backdrop-blur-md">
+  <div class="mx-auto flex h-full max-w-[1320px] items-center justify-between px-8">
+    <span class="font-display text-headline-md text-on-surface">MyEmcee</span>
+    <nav class="relative inline-flex items-center gap-1 rounded-full border border-border-hairline bg-canvas p-1">
+      <div id="navPill" class="absolute top-1 left-1 h-[calc(100%-8px)] w-[calc(33.333%-5.4px)] rounded-full bg-podium transition-all duration-slider-glide ease-slider-glide"></div>
+      <a href="/protocol/dashboard" data-nav="dashboard" class="nav-link relative z-10 rounded-full px-4 py-1.5 font-label text-label-md text-on-surface-muted transition-colors duration-state-change">Dashboard</a>
+      <a href="/protocol/create-event" data-nav="create" class="nav-link relative z-10 rounded-full px-4 py-1.5 font-label text-label-md text-on-surface-muted transition-colors duration-state-change">Create New Event</a>
+      <a href="/protocol/events" data-nav="events" class="nav-link relative z-10 rounded-full px-4 py-1.5 font-label text-label-md text-on-surface-muted transition-colors duration-state-change">My Events</a>
+    </nav>
+    <div class="flex items-center gap-5">
+      <div class="inline-flex items-center gap-2 rounded-full border border-border-hairline bg-canvas px-3.5 py-1.5">
+        <span class="h-2 w-2 rounded-full bg-confirmed-text" aria-hidden="true"></span>
+        <span id="whoami" class="font-label text-label-md text-on-surface">— • Protocol Lead</span>
+      </div>
+      <a href="/login" class="font-label text-label-md text-on-surface-muted transition-colors duration-state-change hover:text-on-surface">Sign out</a>
+    </div>
+  </div>
+</header>
+<script>
+  // highlight active nav item with the sliding pill
+  (function () {
+    const order = ["dashboard", "create", "events"];
+    const idx = order.indexOf(PAGE);
+    const pill = document.getElementById("navPill");
+    pill.style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll(".nav-link").forEach(a => {
+      const active = a.dataset.nav === PAGE;
+      a.classList.toggle("text-on-podium", active);
+      a.classList.toggle("text-on-surface-muted", !active);
+    });
+  })();
+</script>

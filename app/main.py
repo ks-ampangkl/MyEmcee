@@ -37,7 +37,17 @@ class EventCreate(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1)
     password: str = Field(min_length=1)
-    role: str = Field(pattern="^(hod|emcee)$")
+    role: str = Field(pattern="^(protocol_lead|emcee)$")
+
+
+class RegisterRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=120)
+    username: str = Field(min_length=3, max_length=50)
+    password: str = Field(min_length=4, max_length=100)
+    matric_num: str = Field(min_length=1, max_length=30)
+    course: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=120)
+    role: str = Field(pattern="^(emcee|protocol_lead|both)$")
 
 
 class RequestEmcee(BaseModel):
@@ -145,47 +155,113 @@ def login(body: LoginRequest):
     user = resp.data[0]
     if user["password"] != body.password:
         raise HTTPException(status_code=401, detail="Invalid username or password.")
-    if user["role"] != body.role:
-        pretty = "HOD Protocol" if body.role == "hod" else "Emcee"
+    # 'both' users may sign into either portal slide.
+    if user["role"] != body.role and user["role"] != "both":
+        pretty = "Protocol Lead" if body.role == "protocol_lead" else "Emcee"
         raise HTTPException(
             status_code=403,
-            detail=f"These credentials belong to a different portal. Use the {pretty} slide.",
+            detail=f"These credentials belong to a different portal. Switch to the {pretty} slide.",
         )
     return {
         "user_id": user["id"],
         "username": user["username"],
         "full_name": user["full_name"],
-        "role": user["role"],
+        "role": body.role,  # active_role for this session
+        "account_role": user["role"],
     }
 
 
-@app.get("/api/users/emcees")
-def list_emcees():
-    return (
-        _db()
-        .table("users")
-        .select("id,username,full_name")
-        .eq("role", "emcee")
-        .order("full_name")
-        .execute()
-        .data
-        or []
+@app.post("/api/auth/register")
+def register(body: RegisterRequest):
+    db = _db()
+    existing = (
+        db.table("users").select("id").eq("username", body.username).execute().data
     )
+    if existing:
+        raise HTTPException(status_code=409, detail="Username already taken.")
+    dup_email = (
+        db.table("users").select("id").eq("email", body.email).execute().data
+    )
+    if dup_email:
+        raise HTTPException(status_code=409, detail="Email is already registered.")
+    resp = db.table("users").insert(body.model_dump()).execute()
+    user = resp.data[0]
+    return {"registered": True, "username": user["username"], "role": user["role"]}
 
 
-@app.get("/api/hod/{hod_id}/events")
-def hod_events(hod_id: str):
+@app.get("/api/users/emcees/search")
+def search_emcees(q: str = "", exclude_user_id: str = ""):
+    """Top-5 live search over emcee/both users by name, username, or matric number."""
+    db = _db()
+    resp = (
+        db.table("users")
+        .select("id,full_name,username,matric_num")
+        .in_("role", ["emcee", "both"])
+        .limit(1000)
+        .execute()
+    )
+    users = resp.data or []
+    needle = q.strip().lower()
+    results = []
+    for u in users:
+        if exclude_user_id and u["id"] == exclude_user_id:
+            continue  # self-exclusion
+        hay = " ".join([u.get("full_name") or "", u.get("username") or "", u.get("matric_num") or ""]).lower()
+        if needle and needle not in hay:
+            continue
+        results.append(u)
+    results.sort(key=lambda u: (u.get("full_name") or "").lower())
+    return results[:5]
+
+
+@app.get("/api/protocol/{user_id}/events")
+def protocol_events(user_id: str):
     db = _db()
     events = (
         db.table("events")
         .select("*, event_emcees(status, emcee_id, users(full_name))")
-        .eq("created_by", hod_id)
+        .eq("created_by", user_id)
         .order("created_at", desc=True)
         .execute()
         .data
         or []
     )
     return events
+
+
+@app.get("/api/protocol/{user_id}/dashboard")
+def protocol_dashboard(user_id: str):
+    db = _db()
+    events = (
+        db.table("events")
+        .select("id,title,event_type,language,status,staffing_status,start_datetime,end_datetime")
+        .eq("created_by", user_id)
+        .execute()
+        .data
+        or []
+    )
+    now = datetime.now(timezone.utc)
+    counts = {
+        "planning": sum(1 for e in events if e["status"] == "Idle"),
+        "ongoing": sum(1 for e in events if e["status"] == "Live"),
+        "ended": sum(1 for e in events if e["status"] == "Ended"),
+    }
+
+    def start_key(e):
+        return e.get("start_datetime") or "9999-12-31T23:59:59+00:00"
+
+    live = sorted([e for e in events if e["status"] == "Live"], key=start_key)
+    upcoming = sorted(
+        [e for e in events if e["status"] == "Idle" and (e.get("start_datetime") or "") >= now.isoformat()],
+        key=start_key,
+    )
+    past_idle = sorted(
+        [e for e in events if e["status"] == "Idle" and (e.get("start_datetime") or "") < now.isoformat()],
+        key=start_key,
+    )
+    top = (live + upcoming + past_idle)[:3]
+    ranked = [{"rank": i + 1, **e} for i, e in enumerate(top)]
+    return {"counts": counts, "top_priority_events": ranked}
 
 
 @app.get("/api/emcee/{emcee_id}/dashboard")
@@ -235,20 +311,38 @@ def request_emcee(event_id: str, body: RequestEmcee):
     _get_event(db, event_id)
     existing = (
         db.table("event_emcees")
-        .select("id")
+        .select("id,status")
         .eq("event_id", event_id)
         .eq("emcee_id", body.emcee_id)
         .execute()
         .data
     )
-    if existing:
+    if existing and existing[0]["status"] in ("Pending", "Accepted"):
         raise HTTPException(status_code=409, detail="Emcee already requested for this event.")
-    db.table("event_emcees").insert({
-        "event_id": event_id,
-        "emcee_id": body.emcee_id,
-    }).execute()
+    # 5-slot cap on active (Pending + Accepted) invitations; Rejected frees a slot.
+    active = (
+        db.table("event_emcees")
+        .select("id")
+        .eq("event_id", event_id)
+        .in_("status", ["Pending", "Accepted"])
+        .execute()
+        .data
+        or []
+    )
+    if len(active) >= 5:
+        raise HTTPException(status_code=409, detail="Max 5 emcees reached for this event.")
+    if existing:  # previously rejected -> replacement request
+        db.table("event_emcees").update({
+            "status": "Pending", "requested_at": datetime.now(timezone.utc).isoformat(),
+            "responded_at": None,
+        }).eq("id", existing[0]["id"]).execute()
+    else:
+        db.table("event_emcees").insert({
+            "event_id": event_id,
+            "emcee_id": body.emcee_id,
+        }).execute()
     _recalc_staffing(db, event_id)
-    return {"requested": True}
+    return {"requested": True, "active_slots": len(active) + 1}
 
 
 def _recalc_staffing(db, event_id: str) -> str:
@@ -293,7 +387,18 @@ def respond_request(request_id: str, body: RespondRequest):
 
 @app.get("/api/events/{event_id}")
 def get_event(event_id: str):
-    return _get_event(_db(), event_id)
+    db = _db()
+    event = _get_event(db, event_id)
+    reqs = (
+        db.table("event_emcees")
+        .select("id,emcee_id,status,users(full_name)")
+        .eq("event_id", event_id)
+        .execute()
+        .data
+        or []
+    )
+    event["event_emcees"] = reqs
+    return event
 
 
 @app.get("/api/events/{event_id}/sections")
@@ -442,11 +547,11 @@ def _snapshot_sections(db, event_id: str, rows: list[dict]) -> None:
 def update_status(event_id: str, body: StatusUpdate):
     db = _db()
     event = _get_event(db, event_id)
-    # Only HOD Protocol may advance the lifecycle.
+    # Only Protocol Lead may advance the lifecycle.
     if body.user_id:
         u = db.table("users").select("role").eq("id", body.user_id).single().execute().data
-        if not u or u["role"] != "hod":
-            raise HTTPException(status_code=403, detail="Only the HOD Protocol can change the event stage.")
+        if not u or u["role"] not in ("protocol_lead", "both"):
+            raise HTTPException(status_code=403, detail="Only the Protocol Lead can change the event stage.")
     current, new = event["status"], body.status
     allowed = {"Idle": "Live", "Live": "Ended"}
     if current != new and allowed.get(current) != new:
@@ -776,9 +881,27 @@ def login_page():
         return f.read()
 
 
-@app.get("/hod/dashboard", response_class=HTMLResponse)
-def hod_dashboard_page():
-    with open("app/static/hod_dashboard.html", encoding="utf-8") as f:
+@app.get("/hod/dashboard")  # legacy route compatibility -> /protocol/dashboard
+def legacy_hod_dashboard(response_class=None):
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/protocol/dashboard", status_code=307)
+
+
+@app.get("/protocol/dashboard", response_class=HTMLResponse)
+def protocol_dashboard_page():
+    with open("app/static/protocol_dashboard.html", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/protocol/create-event", response_class=HTMLResponse)
+def protocol_create_event_page():
+    with open("app/static/protocol_create_event.html", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/protocol/events", response_class=HTMLResponse)
+def protocol_events_page():
+    with open("app/static/protocol_events.html", encoding="utf-8") as f:
         return f.read()
 
 

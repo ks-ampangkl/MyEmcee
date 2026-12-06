@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyEmcee — Protocol Lead Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
+  colors: { 'canvas':'#FAF9F6','surface':'#FFFFFF','on-surface':'#141413','on-surface-muted':'#66635E','border-hairline':'#E5E2DC','primary':'#1D4ED8','on-primary':'#FFFFFF','primary-hover':'#1E40AF','podium':'#111318','on-podium':'#FFFFFF','gold':'#C5A059','gold-surface':'#FAF6EE','gold-border':'#E6DEC8','cue-surface':'#EFF6FF','cue-text':'#1D4ED8','confirmed-surface':'#ECFDF5','confirmed-text':'#047857','pending-surface':'#FFFBEB','pending-text':'#B45309','error-surface':'#FFF1F2','error-text':'#BE123C','idle-surface':'#F4F2EE','idle-text':'#44403C','outline':'#66635E' },
+  fontFamily: { 'display':['"Playfair Display"','sans-serif'],'headline':['"Playfair Display"','sans-serif'],'body':['"Plus Jakarta Sans"','sans-serif'],'label':['"Plus Jakarta Sans"','sans-serif'],'mono':['"JetBrains Mono"','monospace'],'metric':['"JetBrains Mono"','sans-serif'] },
+  fontSize: { 'headline-lg':['28px',{lineHeight:'36px',letterSpacing:'-0.35px',fontWeight:'600'}],'headline-md':['22px',{lineHeight:'30px',letterSpacing:'-0.25px',fontWeight:'600'}],'headline-sm':['18px',{lineHeight:'26px',letterSpacing:'-0.15px',fontWeight:'600'}],'body-md':['14px',{lineHeight:'22px'}],'body-sm':['13px',{lineHeight:'20px'}],'label-lg':['14px',{lineHeight:'20px',fontWeight:'600'}],'label-md':['12px',{lineHeight:'16px',letterSpacing:'0.2px',fontWeight:'600'}],'label-sm':['11px',{lineHeight:'14px',letterSpacing:'0.3px',fontWeight:'600'}],'mono-md':['13px',{lineHeight:'18px',fontWeight:'500'}],'mono-sm':['12px',{lineHeight:'16px',fontWeight:'500'}],'metric-lg':['32px',{lineHeight:'38px',letterSpacing:'-0.5px',fontWeight:'600'}] },
+  transitionDuration: { 'state-change':'300ms','slider-glide':'300ms' },
+  transitionTimingFunction: { 'state-change':'ease-out','slider-glide':'ease-in-out' },
+} } };</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }</style>
+</head>
+<body class="bg-canvas text-on-surface font-body antialiased min-h-screen">
+<script>const USER = JSON.parse(sessionStorage.getItem("user") || "null");
+if (!USER || USER.role !== "protocol_lead") location.href = "/login"; const PAGE = "dashboard";</script>
+<script>
+fetch('/static/_nav_protocol.html').then(r => r.text()).then(html => {
+  document.body.insertAdjacentHTML('afterbegin', html);
+  // re-run nav highlight after injection
+  const order = ["dashboard", "create", "events"];
+  const idx = order.indexOf("dashboard");
+  const pill = document.getElementById("navPill");
+  if (pill) { pill.style.transform = `translateX(${idx * 100}%)`; }
+  document.querySelectorAll(".nav-link").forEach(a => {
+    const active = a.dataset.nav === "dashboard";
+    a.classList.toggle("text-on-podium", active);
+    a.classList.toggle("text-on-surface-muted", !active);
+  });
+  document.getElementById("whoami").textContent = USER.full_name + " • Protocol Lead";
+});
+</script>
+
+<main class="mx-auto max-w-[1320px] px-8 py-10 flex flex-col gap-12">
+  <!-- KPI Cards -->
+  <section class="grid grid-cols-3 gap-6 items-stretch">
+    <div class="rounded-lg border border-border-hairline bg-surface p-6 flex flex-col gap-1">
+      <span class="font-label text-label-md text-on-surface-muted">Planning (Idle)</span>
+      <span id="kpiPlanning" class="font-metric text-metric-lg tabular-nums text-on-surface">0</span>
+    </div>
+    <div class="rounded-lg border border-border-hairline bg-surface p-6 flex flex-col gap-1">
+      <span class="font-label text-label-md text-on-surface-muted">Ongoing (Live)</span>
+      <span id="kpiOngoing" class="font-metric text-metric-lg tabular-nums text-confirmed-text">0</span>
+    </div>
+    <div class="rounded-lg border border-border-hairline bg-surface p-6 flex flex-col gap-1">
+      <span class="font-label text-label-md text-on-surface-muted">Ended</span>
+      <span id="kpiEnded" class="font-metric text-metric-lg tabular-nums text-on-surface">0</span>
+    </div>
+  </section>
+
+  <!-- Top 3 Priority Events -->
+  <section class="flex flex-col gap-5">
+    <div class="flex items-center justify-between">
+      <h2 class="font-headline text-headline-lg text-on-surface">Top Priority Events</h2>
+      <div class="inline-flex items-center gap-2 rounded-full bg-cue-surface px-3.5 py-1.5 text-cue-text">
+        <span class="h-2 w-2 rounded-full bg-cue-text" aria-hidden="true"></span>
+        <span class="font-label text-label-md">Live Sync Active</span>
+      </div>
+    </div>
+    <div id="priorityList" class="flex flex-col gap-4"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const fmt = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—";
+  const STAFF = { "Pending Confirmation": "bg-pending-surface text-pending-text", "Emcee Required": "bg-error-surface text-error-text", "Confirmed": "bg-confirmed-surface text-confirmed-text" };
+
+  async function load() {
+    const d = await (await fetch(`/api/protocol/${USER.user_id}/dashboard`)).json();
+    $("kpiPlanning").textContent = d.counts.planning;
+    $("kpiOngoing").textContent = d.counts.ongoing;
+    $("kpiEnded").textContent = d.counts.ended;
+    $("priorityList").innerHTML = d.top_priority_events.length ? d.top_priority_events.map(e => {
+      const ongoing = e.status === "Live";
+      return `<article class="flex items-center justify-between gap-4 rounded-lg border border-border-hairline bg-surface p-5 transition-all duration-state-change hover:shadow-md">
+        <div class="flex items-center gap-5 min-w-0">
+          <span class="font-display text-headline-lg text-gold shrink-0">#${e.rank}</span>
+          <div class="min-w-0">
+            <h3 class="font-headline text-headline-md text-on-surface truncate">${esc(e.title)}</h3>
+            <p class="mt-0.5 font-mono text-mono-sm text-on-surface-muted tabular-nums">${fmt(e.start_datetime)} → ${fmt(e.end_datetime)}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-label text-label-md ${ongoing ? "bg-confirmed-surface text-confirmed-text" : "bg-pending-surface text-pending-text"}">
+            ${ongoing ? '<span class="h-1.5 w-1.5 rounded-full bg-confirmed-text animate-pulse"></span>' : ""}${ongoing ? "ONGOING" : "UPCOMING"}
+          </span>
+          <span class="rounded-full px-3 py-1 font-label text-label-sm ${STAFF[e.staffing_status] || ""}">${esc(e.staffing_status)}</span>
+          <a href="/event/${e.id}" class="group inline-flex items-center gap-1.5 font-label text-label-md text-primary hover:text-primary-hover">Open Workspace <span class="transition-transform duration-state-change group-hover:translate-x-1">→</span></a>
+        </div>
+      </article>`;
+    }).join("") : '<p class="font-body text-body-md text-on-surface-muted">No active events yet.</p>';
+  }
+  load();
+  setInterval(load, 5000);
+  (async () => {
+    const cfg = await (await fetch("/api/config")).json();
+    const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
+    sb.channel("pl-dash").on("postgres_changes", { event: "*", schema: "public", table: "events" }, load).subscribe();
+  })();
+</script>
+</body></html>
