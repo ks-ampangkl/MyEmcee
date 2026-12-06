@@ -1,26 +1,7 @@
 INFO:     Will watch for changes in these directories: ['C:\\Users\\KUGAANN\\.ilmucode\\workspace\\default\\MyEmcee']
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [23364] using WatchFiles
-INFO:     Started server process [22296]
+INFO:     Started reloader process [24756] using WatchFiles
+INFO:     Started server process [21524]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
-INFO:     127.0.0.1:51669 - "POST /api/auth/login HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51672 - "POST /api/events HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52446 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52448 - "GET /api/users/emcees/search?q=&exclude_user_id=6c33be73-7ac4-49a6-84fd-303e99767310 HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52451 - "POST /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/request-emcee HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55193 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55193 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55197 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55200 - "POST /api/emcee/requests/242574c4-d92d-4215-af83-6d08444ddaea/respond HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49669 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49669 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:56362 - "PATCH /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/status HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49669 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:56366 - "POST /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/request-emcee HTTP/1.1" 400 Bad Request
-INFO:     127.0.0.1:56369 - "GET /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49669 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:56374 - "POST /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/request-emcee HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49669 - "GET /api/emcee/a8ff3c52-fc70-4f83-9cc3-1e23528c1f66/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57220 - "POST /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/request-emcee HTTP/1.1" 400 Bad Request
-INFO:     127.0.0.1:57224 - "POST /api/events/0857cb91-51cd-49ce-997a-f3a640d705dc/request-emcee HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:63229 - "GET /login HTTP/1.1" 200 OK
