@@ -19,7 +19,7 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
 <script>const USER = JSON.parse(sessionStorage.getItem("user") || "null");
 if (!USER || USER.role !== "protocol_lead") location.href = "/login"; const PAGE = "events";</script>
 <script>
-fetch('/static/_nav_protocol.html').then(r => r.text()).then(html => {
+fetch('/_nav_protocol.html').then(r => r.text()).then(html => {
   document.body.insertAdjacentHTML('afterbegin', html);
   document.getElementById("navPill").style.transform = "translateX(200%)";
   document.querySelectorAll(".nav-link").forEach(a => {
