@@ -6,6 +6,8 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from pathlib import Path
+
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -19,7 +21,7 @@ from .config import (
 
 app = FastAPI(title="ILMU Emcee Protocol Script System", version="0.1.0")
 
-_STATIC_DIR = "app/static"
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 # ---------------------------------------------------------------- schemas
@@ -874,13 +876,13 @@ def export_postmortem(event_id: str, format: str = Query(pattern="^(docx|pdf)$")
 @app.get("/event/{event_id}", response_class=HTMLResponse)
 def workspace_page(event_id: str):
     _get_event(_db(), event_id)  # validate id; 404 for unknown events
-    with open("app/static/workspace.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "workspace.html", encoding="utf-8") as f:
         return f.read()
 
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page():
-    with open("app/static/login.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "login.html", encoding="utf-8") as f:
         return f.read()
 
 
@@ -892,25 +894,25 @@ def legacy_hod_dashboard(response_class=None):
 
 @app.get("/protocol/dashboard", response_class=HTMLResponse)
 def protocol_dashboard_page():
-    with open("app/static/protocol_dashboard.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "protocol_dashboard.html", encoding="utf-8") as f:
         return f.read()
 
 
 @app.get("/protocol/create-event", response_class=HTMLResponse)
 def protocol_create_event_page():
-    with open("app/static/protocol_create_event.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "protocol_create_event.html", encoding="utf-8") as f:
         return f.read()
 
 
 @app.get("/protocol/events", response_class=HTMLResponse)
 def protocol_events_page():
-    with open("app/static/protocol_events.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "protocol_events.html", encoding="utf-8") as f:
         return f.read()
 
 
 @app.get("/emcee/dashboard", response_class=HTMLResponse)
 def emcee_dashboard_page():
-    with open("app/static/emcee_dashboard.html", encoding="utf-8") as f:
+    with open(_STATIC_DIR / "emcee_dashboard.html", encoding="utf-8") as f:
         return f.read()
 
 
