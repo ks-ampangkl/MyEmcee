@@ -32,9 +32,11 @@ STRICT RULES:
 4. Return ONLY the updated spoken script text for this section—no explanations, greetings, or markdown wrappers."""
 
 POSTMORTEM_SYSTEM_PROMPT = """You are an operational analyst reviewing a live event's emcee script audit log.
-Write a concise operational review summary covering: key deviations from the running order,
-recurring incidents, response effectiveness, and lessons learned for the next event.
-Write strictly in {language_full}. Return plain paragraphs only—no markdown headings."""
+Write the operational review as exactly TWO concise, clearly titled paragraphs:
+Paragraph 1 titled "Key Deviations & Incidents" — summarize the major deviations from the running order and notable live incidents.
+Paragraph 2 titled "Lessons & Recommendations" — cover response effectiveness and concrete lessons for the next event.
+Start each paragraph with its title followed by a colon, then the paragraph text.
+Write strictly in {language_full}. Return plain text only—no markdown symbols."""
 
 
 def _client() -> OpenAI:
