@@ -38,6 +38,91 @@ Paragraph 2 titled "Lessons & Recommendations" — cover response effectiveness 
 Start each paragraph with its title followed by a colon, then the paragraph text.
 Write strictly in {language_full}. Return plain text only—no markdown symbols."""
 
+VIP_INTENT_SYSTEM_PROMPT = """You are a Malaysian protocol assistant detecting VIP name assignment intent.
+Given a user prompt, decide if it assigns/updates/adds/replaces a VIP's identity.
+
+Return ONLY a JSON object:
+{
+  "is_vip_update": true/false,
+  "action": "update" | "add" | "replace",
+  "role_label": "normalized role, e.g. 'Director' (from 'Director Name' or 'Pengarah Program')",
+  "honorific": "salutation only, e.g. 'YBhg. Prof. Dr.' or '' if none",
+  "full_name": "the VIP's full name, or null if unknown",
+  "designation": "official designation/organization, or '' if none given"
+}
+Rules:
+1. is_vip_update is true ONLY when the prompt tells you WHO someone is (name/honorific/designation assignment).
+2. Case-insensitively normalize role labels ('Director Name' -> 'Director', 'Guest of Honour' -> 'Guest of Honor').
+3. Separate honorifics (Yang Berhormat, YBhg., Tan Sri, Dato', Prof. Dr., etc.) from the bare full name.
+4. If the prompt only requests stylistic script changes with no VIP identity assignment, return is_vip_update: false.
+No markdown fences, no explanations."""
+
+VIP_SYNC_SYSTEM_PROMPT = """You are an expert Malaysian protocol script editor performing a GLOBAL VIP update
+across ALL sections of an emcee script.
+
+VIP STATE (authoritative, post-update):
+{vip_json}
+
+TARGET VIP: {role_label} — {honorific} {full_name} ({designation})
+
+STRICT RULES:
+1. Output ONLY a JSON array. Each element: {{"order_index": <int>, "script_body": "<full rewritten section text>"}}.
+2. Include EVERY section that addresses, welcomes, introduces, or mentions the target VIP —
+   replace all placeholders ([Director Name], [TBD], [VERIFY VIP: ...]), outdated names, and
+   incomplete salutations with the authoritative honorific + full name.
+3. Maintain formal Malaysian/English protokol salutation ordering in openings and transitions.
+4. Sections that do NOT reference the target VIP must be returned UNCHANGED (exact original text)
+   or omitted entirely.
+5. Do not invent VIPs; do not change anything unrelated to the target VIP.
+Project Language: {language_full}. No markdown fences."""
+
+
+def parse_vip_intent(prompt: str) -> dict:
+    """Detect VIP assignment intent in a natural-language prompt."""
+    resp = _client().chat.completions.create(
+        model=ILMU_TEXT_MODEL,
+        messages=[
+            {"role": "system", "content": VIP_INTENT_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.0,
+    )
+    return json.loads(_clean_fences(resp.choices[0].message.content or "{}"))
+
+
+def sync_vip_across_sections(language: str, vips: list[dict], sections: list[dict],
+                             role_label: str, honorific: str, full_name: str,
+                             designation: str) -> dict[int, str]:
+    """Return {order_index: new_script_body} for sections affected by the VIP update."""
+    vip_json = json.dumps(vips, ensure_ascii=False)
+    system = VIP_SYNC_SYSTEM_PROMPT.format(
+        vip_json=vip_json, role_label=role_label,
+        honorific=honorific, full_name=full_name, designation=designation,
+        language_full=LANGUAGE_FULL.get(language, language),
+    )
+    sections_payload = json.dumps([
+        {"order_index": s["order_index"], "title": s["title"], "script_body": s["script_body"]}
+        for s in sections
+    ], ensure_ascii=False)
+    resp = _client().chat.completions.create(
+        model=ILMU_TEXT_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"ALL SECTIONS:\n{sections_payload}"},
+        ],
+        temperature=0.2,
+    )
+    updates = json.loads(_clean_fences(resp.choices[0].message.content or "[]"))
+    result = {}
+    for u in updates:
+        if isinstance(u, dict) and "order_index" in u and "script_body" in u:
+            idx = u["order_index"]
+            original = next((s["script_body"] for s in sections if s["order_index"] == idx), None)
+            # Only count as affected when the body actually changed.
+            if original is not None and u["script_body"].strip() != original.strip():
+                result[idx] = u["script_body"]
+    return result
+
 
 def _client() -> OpenAI:
     return OpenAI(api_key=ILMU_API_KEY, base_url=ILMU_BASE_URL)

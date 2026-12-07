@@ -151,19 +151,20 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
         <div id="confirmedList" class="flex flex-col gap-2"></div>
       </section>
 
-      <!-- VIP & Salutasi Cheat-Sheet -->
-      <section id="vipCard" class="rounded-md border border-gold-border bg-gold-surface p-5">
+      <!-- VIP & Salutasi Cheat-Sheet (Phase 4: block container, Co-Pilot targetable) -->
+      <section id="vipCard" class="rounded-md border border-gold-border bg-gold-surface p-5 cursor-pointer transition-all duration-state-change hover:shadow-md" title="Click to target the Co-Pilot for global VIP sync">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5">
             <span class="material-symbols-outlined text-gold text-[20px]" aria-hidden="true">verified</span>
             <h2 class="font-headline text-headline-sm text-on-surface">VIP &amp; Salutasi Cheat-Sheet</h2>
+            <span id="vipSyncBadge" class="rounded-full bg-cue-surface px-2.5 py-0.5 font-label text-label-sm text-cue-text">Global Script Sync</span>
           </div>
           <button id="vipToggle" type="button" class="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-muted hover:text-on-surface">
             <span id="vip-toggle-label">Collapse</span>
             <span class="material-symbols-outlined text-[18px]" id="vipChev" aria-hidden="true">expand_less</span>
           </button>
         </div>
-        <div id="vipBody" class="mt-4 grid grid-cols-3 gap-4 border-t border-gold-border pt-4"></div>
+        <div id="vipBody" class="mt-4 flex flex-col gap-2 border-t border-gold-border pt-4"></div>
       </section>
 
       <!-- Script Section Cards -->
@@ -189,6 +190,18 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
           <div class="flex items-center gap-2 pt-1">
             <button id="applyBtn" type="button" class="flex-1 rounded bg-primary px-3 py-1.5 font-label text-label-sm text-on-primary hover:bg-primary-hover transition-colors duration-state-change">Confirm &amp; Apply</button>
             <button id="discardBtn" type="button" class="rounded border border-border-hairline bg-surface px-3 py-1.5 font-label text-label-sm text-on-surface-muted hover:bg-surface/50">Discard</button>
+          </div>
+        </div>
+
+        <!-- VIP Global Sync Diff Summary Card (Phase 4) -->
+        <div id="vipDiffCard" class="hidden border-t border-border-hairline bg-gold-surface p-5 flex flex-col gap-3">
+          <p class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">Global VIP Sync — Preview</p>
+          <div id="vipDiffBlock" class="rounded bg-surface/90 border border-gold-border px-3 py-2"></div>
+          <p id="vipDiffSections" class="font-body text-body-sm text-on-surface"></p>
+          <div id="vipDiffSamples" class="max-h-40 overflow-y-auto"></div>
+          <div class="flex items-center gap-2 pt-1">
+            <button id="vipApplyBtn" type="button" class="flex-1 rounded bg-primary px-3 py-1.5 font-label text-label-sm text-on-primary hover:bg-primary-hover transition-colors duration-state-change">Confirm &amp; Apply All</button>
+            <button id="vipDiscardBtn" type="button" class="rounded border border-border-hairline bg-surface px-3 py-1.5 font-label text-label-sm text-on-surface-muted hover:bg-canvas">Discard</button>
           </div>
         </div>
 
@@ -273,6 +286,8 @@ async function initRealtime() {
         filter: "event_id=eq." + eventId }, () => { loadPending(); chatMsg("Pending approvals updated.", false); })
     .on("postgres_changes", { event: "*", schema: "public", table: "event_emcees",
         filter: "event_id=eq." + eventId }, () => { refreshStaffing(); chatMsg("Staffing update received.", false); })
+    .on("postgres_changes", { event: "*", schema: "public", table: "event_vips",
+        filter: "event_id=eq." + eventId }, () => { renderVip(); chatMsg("VIP sheet updated.", false); })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events",
         filter: "id=eq." + eventId }, (p) => { EVENT = { ...EVENT, ...p.new }; renderHeader(); })
     .subscribe();
@@ -362,16 +377,32 @@ function renderSections() {
     list.appendChild(card);
   });
 }
-function renderVip() {
-  const vips = (EVENT && EVENT.vip_summary) || [];
-  $("vipBody").innerHTML = vips.length ? vips.map((v, i) => `
-    <div>
-      <p class="font-label text-label-sm text-on-surface-muted">Seat ${i + 1}${v.title ? " • " + esc(v.title) : ""}</p>
-      <p class="mt-0.5 font-body text-body-md font-semibold text-on-surface">${esc(v.salutasi || "")} ${esc(v.name || "[VERIFY VIP]")}</p>
-    </div>`).join("")
-    : '<p class="font-body text-body-sm text-on-surface-muted col-span-3">No VIP data yet — generate the script.</p>';
+async function renderVip() {
+  const vips = await api(`/events/${eventId}/vips`).catch(() => []);
+  if (!vips.length) {
+    $("vipBody").innerHTML = '<p class="font-body text-body-sm text-on-surface-muted">No VIP data yet — generate the script.</p>';
+    return;
+  }
+  $("vipBody").innerHTML = vips.map(v => {
+    const unconfirmed = !v.is_confirmed || v.full_name === "TBD";
+    const nameHtml = unconfirmed
+      ? `<span class="inline-flex items-center rounded-full bg-pending-surface px-2.5 py-0.5 font-label text-label-sm text-pending-text">[Pending Name — Click &amp; Prompt Co-Pilot]</span>`
+      : `<span class="font-body text-body-md font-semibold text-on-surface">${esc(v.honorific || "")} ${esc(v.full_name)}</span>`;
+    return `<div class="flex items-start gap-3 rounded border border-gold-border/60 bg-surface/70 px-3 py-2">
+      <span class="font-display text-headline-sm text-gold shrink-0 w-8">#${v.precedence_order}</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-label text-label-sm text-on-surface-muted">${esc(v.role_label)}${v.designation ? " — " + esc(v.designation) : ""}</p>
+        <div class="mt-0.5">${nameHtml}</div>
+      </div>
+      ${v.is_confirmed ? '<span class="material-symbols-outlined text-confirmed-text text-[16px] shrink-0" aria-hidden="true">check_circle</span>' : ""}
+    </div>`;
+  }).join("");
 }
 function renderChatTarget() {
+  if (TARGET_ID === "vip") {
+    $("chatTargetBanner").textContent = "Editing: VIP & Salutasi Cheat-Sheet (Global Script Sync)";
+    return;
+  }
   const t = SECTIONS.find(s => s.id === TARGET_ID);
   $("chatTargetBanner").textContent = t ? `Editing: ${t.scheduled_time} — ${t.title}` : "Select a section to target the Co-Pilot";
 }
@@ -481,6 +512,13 @@ async function sendInstruction() {
   if (!instruction || !TARGET_ID) return alert("Target a section and type an instruction.");
   $("chatInput").value = "";
   chatMsg(instruction, true);
+
+  // Phase 4: VIP & Salutasi target routes to the global VIP sync pipeline.
+  if (TARGET_ID === "vip") {
+    await vipSyncFlow(instruction, "text");
+    return;
+  }
+
   const res = await api(`/sections/${TARGET_ID}/propose-edit`, {
     method: "POST",
     body: JSON.stringify({ instruction, initiator_role: ROLE, input_modality: "text" }),
@@ -493,6 +531,60 @@ async function sendInstruction() {
   $("diffCard").classList.remove("hidden");
   chatMsg("Proposed revision ready — review the diff below.", false);
 }
+
+// ---------- Phase 4: global VIP sync flow
+let VIP_PENDING = null;
+async function vipSyncFlow(prompt, modality) {
+  chatMsg("Detecting VIP intent…", false);
+  const res = await api(`/events/${eventId}/copilot/vip-sync`, {
+    method: "POST",
+    body: JSON.stringify({ prompt, selected_section_id: null, user_id: USER.user_id,
+      active_role: USER.role, input_mode: modality }),
+  }).catch(e => { chatMsg("Error: " + e.message, false); return null; });
+  if (!res) return;
+  if (!res.is_vip_update) {
+    chatMsg("This doesn't look like a VIP name assignment. Target the VIP Cheat-Sheet and use e.g. \"Director Name is Prof. Dr. Ahmad Zaki\".", false);
+    return;
+  }
+  const vb = res.vip_block;
+  VIP_PENDING = res;
+  const affected = res.updates.map(u => u.section_title);
+  chatMsg(`VIP resolved: ${vb.honorific || ""} ${vb.full_name} (${vb.role_label}) — ${affected.length} section(s) affected.`, false);
+  // Structured diff summary card (FR-2.3)
+  $("vipDiffCard").classList.remove("hidden");
+  $("vipDiffBlock").innerHTML = `
+    <p class="font-body text-body-sm"><b>${esc(vb.role_label)}</b> — <b>${esc(vb.honorific || "")} ${esc(vb.full_name)}</b>${vb.designation ? ", " + esc(vb.designation) : ""}</p>`;
+  $("vipDiffSections").innerHTML = affected.length
+    ? `Updated ${affected.length} section(s): ${affected.map(esc).join(", ")}`
+    : "No script sections referenced this VIP — only the Cheat-Sheet was updated.";
+  $("vipDiffSamples").innerHTML = res.updates.slice(0, 3).map(u => `
+    <details class="mt-1"><summary class="font-label text-label-sm text-primary cursor-pointer">${esc(u.section_title)}</summary>
+      <p class="mt-1 font-body text-body-sm text-on-surface-muted line-through whitespace-pre-wrap">${esc(u.before_text.slice(0, 200))}</p>
+      <p class="mt-1 font-body text-body-sm text-confirmed-text whitespace-pre-wrap">${esc(u.after_text.slice(0, 300))}</p>
+    </details>`).join("");
+}
+$("vipApplyBtn").onclick = async () => {
+  if (!VIP_PENDING) return;
+  const res = await api(`/events/${eventId}/copilot/vip-sync/commit`, {
+    method: "POST",
+    body: JSON.stringify({ resolved: VIP_PENDING, user_id: USER.user_id,
+      active_role: USER.role, input_mode: "text" }),
+  }).catch(e => alert(e.message));
+  if (res && res.queued_for_approval) {
+    chatMsg("Global VIP update queued for Protocol Lead approval.", false);
+  } else {
+    chatMsg(`Global VIP sync applied — ${res.sections_updated} section(s) updated.`, false);
+  }
+  VIP_PENDING = null; $("vipDiffCard").classList.add("hidden");
+  await renderVip(); await loadSections();
+};
+$("vipDiscardBtn").onclick = () => { VIP_PENDING = null; $("vipDiffCard").classList.add("hidden"); chatMsg("Global VIP update discarded. (Note: the VIP sheet was already updated — re-run with correct info to fix.)", false); };
+// VIP card targets the Co-Pilot
+$("vipCard").addEventListener("click", (e) => {
+  if (e.target.closest("#vipToggle")) return;
+  TARGET_ID = "vip"; renderChatTarget();
+  $("chatInput").focus();
+});
 $("applyBtn").onclick = async () => {
   if (!PENDING) return;
   const res = await api(`/sections/${PENDING.section_id}/commit-edit`, {
@@ -574,6 +666,8 @@ $("micBtn").onclick = async () => {
       if (!r.ok) return chatMsg("Transcription failed.", false);
       const { transcript } = await r.json();
       $("chatInput").value = ($("chatInput").value + " " + transcript).trim();
+      // Voice VIP prompts dispatch immediately when the VIP sheet is targeted.
+      if (TARGET_ID === "vip" && $("chatInput").value.trim()) sendInstruction();
     };
     REC.start(); RECORDING = true;
     $("micBtn").classList.add("bg-error-surface", "text-error-text");
@@ -718,7 +812,7 @@ async function refreshStaffing() {
   await loadEvent();
   renderHeader();
   await loadSections();
-  renderVip();
+  await renderVip();
   await loadDocs();
   await loadPending();
 })();

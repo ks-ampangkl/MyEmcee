@@ -1,6 +1,8 @@
 """ILMU Emcee — Adaptive Live Event Emcee & Protocol Script System (FastAPI backend)."""
 
 import difflib
+import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -83,6 +85,21 @@ class CommitEdit(BaseModel):
 
 class ResolveProposal(BaseModel):
     action: str = Field(pattern="^(approve|reject)$")
+
+
+class VipSyncRequest(BaseModel):
+    prompt: str = Field(min_length=1)
+    selected_section_id: str | None = None
+    user_id: str | None = None
+    active_role: str = Field(pattern="^(protocol_lead|emcee)$")
+    input_mode: str = Field(pattern="^(text|voice)$")
+
+
+class VipSyncCommit(BaseModel):
+    resolved: dict
+    user_id: str | None = None
+    active_role: str = Field(pattern="^(protocol_lead|emcee)$")
+    input_mode: str = Field(pattern="^(text|voice)$")
 
 
 class ReorderRequest(BaseModel):
@@ -528,8 +545,29 @@ def generate_script(event_id: str):
         # postmortem compares against this, not the Go-Live state.
         _snapshot_sections(db, event_id, rows)
     db.table("events").update({"vip_summary": result.get("vip_summary", [])}).eq("id", event_id).execute()
+    # Phase 4 FR-1.3: seed ordered VIP blocks from the extracted VIP list.
+    _seed_vip_blocks(db, event_id, result.get("vip_summary", []))
 
     return {"sections_created": len(rows), "vip_summary": result.get("vip_summary", [])}
+
+
+def _seed_vip_blocks(db, event_id: str, vip_summary: list[dict]) -> None:
+    db.table("event_vips").delete().eq("event_id", event_id).execute()
+    rows = []
+    for i, v in enumerate(vip_summary, start=1):
+        name = (v.get("name") or "").strip()
+        unresolved = not name or name.upper().startswith("[VERIFY")
+        rows.append({
+            "event_id": event_id,
+            "precedence_order": i,
+            "role_label": v.get("title") or f"VIP {i}",
+            "honorific": v.get("salutasi") or "",
+            "full_name": "TBD" if unresolved else name,
+            "designation": "",
+            "is_confirmed": not unresolved,
+        })
+    if rows:
+        db.table("event_vips").insert(rows).execute()
 
 
 def _snapshot_sections(db, event_id: str, rows: list[dict]) -> None:
@@ -736,6 +774,189 @@ def list_proposals(event_id: str):
         .execute()
     )
     return resp.data or []
+
+
+# ------------------------------------------------- Phase 4: VIP & Salutasi global sync
+
+@app.get("/api/events/{event_id}/vips")
+def list_vips(event_id: str):
+    db = _db()
+    _get_event(db, event_id)
+    resp = (
+        db.table("event_vips")
+        .select("*")
+        .eq("event_id", event_id)
+        .order("precedence_order")
+        .execute()
+    )
+    return resp.data or []
+
+
+def _upsert_vip_block(db, event_id: str, intent: dict) -> dict:
+    """Match by case-insensitive semantic role_label; update or insert in precedence order."""
+    role = (intent.get("role_label") or "").strip()
+    if not role:
+        raise HTTPException(status_code=400, detail="VIP intent missing role_label.")
+    existing = (
+        db.table("event_vips")
+        .select("*")
+        .eq("event_id", event_id)
+        .order("precedence_order")
+        .execute()
+        .data
+        or []
+    )
+    norm = lambda s: re.sub(r"\s*name\s*$", "", (s or "").strip().lower())
+    target = next((v for v in existing if norm(v["role_label"]) == norm(role)), None)
+    payload = {
+        "role_label": role,
+        "honorific": intent.get("honorific") or "",
+        "full_name": intent.get("full_name") or "TBD",
+        "designation": intent.get("designation") or "",
+        "is_confirmed": bool(intent.get("full_name")),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if intent.get("action") == "replace" and target:
+        db.table("event_vips").delete().eq("id", target["id"]).execute()
+        target = None
+    if target:
+        db.table("event_vips").update(payload).eq("id", target["id"]).execute()
+        return {**target, **payload}
+    next_order = (max((v["precedence_order"] for v in existing), default=0)) + 1
+    resp = db.table("event_vips").insert({
+        "event_id": event_id, "precedence_order": next_order, **payload,
+    }).execute()
+    return resp.data[0]
+
+
+@app.post("/api/events/{event_id}/copilot/vip-sync")
+def vip_sync_resolve(event_id: str, body: VipSyncRequest):
+    """Detect VIP intent and compute updates for every affected section (no writes)."""
+    db = _db()
+    event = _get_event(db, event_id)
+    if event["status"] == "Ended":
+        raise HTTPException(status_code=403, detail="Event has Ended; VIP data is read-only.")
+
+    intent = ai.parse_vip_intent(body.prompt)
+    if not intent.get("is_vip_update"):
+        return {"is_vip_update": False}
+
+    vip_block = _upsert_vip_block(db, event_id, intent)  # VIP sheet updates immediately (idle planning state)
+    vips = (
+        db.table("event_vips").select("*").eq("event_id", event_id)
+        .order("precedence_order").execute().data or []
+    )
+    sections = _sections(db, event_id)
+    updates_map = ai.sync_vip_across_sections(
+        event["language"], vips, sections,
+        intent.get("role_label") or vip_block["role_label"],
+        vip_block.get("honorific") or "",
+        vip_block.get("full_name") or "",
+        vip_block.get("designation") or "",
+    )
+    resolved_updates = [{
+        "order_index": idx,
+        "section_title": next(s["title"] for s in sections if s["order_index"] == idx),
+        "before_text": next(s["script_body"] for s in sections if s["order_index"] == idx),
+        "after_text": body_text,
+    } for idx, body_text in updates_map.items()]
+
+    return {
+        "is_vip_update": True,
+        "vip_block": vip_block,
+        "updates": resolved_updates,
+        "instruction_summary": f"Global VIP sync: {vip_block['role_label']} -> "
+                               f"{vip_block.get('honorific', '')} {vip_block.get('full_name', '')}".strip(),
+    }
+
+
+@app.post("/api/events/{event_id}/copilot/vip-sync/commit")
+def vip_sync_commit(event_id: str, body: VipSyncCommit):
+    db = _db()
+    event = _get_event(db, event_id)
+    if event["status"] == "Ended":
+        raise HTTPException(status_code=403, detail="Event has Ended; script is read-only.")
+
+    resolved = body.resolved
+    updates = resolved.get("updates", [])
+    initiator_role = "protocol" if body.active_role == "protocol_lead" else "emcee"
+
+    # Emcee during Live: queue the whole batch as a single proposal for PL approval.
+    if event["status"] == "Live" and body.active_role == "emcee":
+        section_titles = ", ".join(u["section_title"] for u in updates)
+        proposal = (
+            db.table("edit_proposals")
+            .insert({
+                "event_id": event_id,
+                "section_id": (updates[0]["section_id"] if updates and "section_id" in updates[0] else None) or _sections(db, event_id)[0]["id"],
+                "section_title": f"VIP & Salutasi (Global Sync — {len(updates)} sections: {section_titles[:80]})",
+                "proposed_by": body.user_id,
+                "proposed_by_name": "Emcee",
+                "input_modality": body.input_mode,
+                "instruction_summary": resolved.get("instruction_summary", "Global VIP update"),
+                "before_text": "\n---\n".join(u["before_text"] for u in updates),
+                "proposed_text": json.dumps(resolved, ensure_ascii=False),
+            })
+            .execute()
+            .data[0]
+        )
+        return {"applied": False, "queued_for_approval": True, "proposal_id": proposal["id"]}
+
+    _apply_vip_sync(db, event, resolved, initiator_role, body.input_mode)
+    return {"applied": True, "sections_updated": len(updates)}
+
+
+def _apply_vip_sync(db, event: dict, resolved: dict, initiator_role: str, input_mode: str) -> None:
+    """Batch-commit VIP sheet changes + all affected sections + one global audit row."""
+    event_id = event["id"]
+    updates = resolved.get("updates", [])
+    sections = _sections(db, event_id)
+    by_idx = {s["order_index"]: s for s in sections}
+
+    # Baseline snapshot for the % modified metric (original script preserved).
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for u in updates:
+        s = by_idx.get(u["order_index"])
+        if not s:
+            continue
+        db.table("script_sections").update(
+            {"script_body": u["after_text"], "updated_at": now_iso}
+        ).eq("id", s["id"]).execute()
+
+    section_titles = ", ".join(u["section_title"] for u in updates)
+    db.table("change_logs").insert({
+        "event_id": event_id,
+        "section_id": by_idx[updates[0]["order_index"]]["id"] if updates else None,
+        "section_title": f"VIP & Salutasi (Global Sync — {len(updates)} sections updated: {section_titles})",
+        "lifecycle_state": event["status"],
+        "initiator_role": initiator_role,
+        "input_modality": input_mode,
+        "instruction_summary": resolved.get("instruction_summary", "Global VIP update"),
+        "before_text": "\n---\n".join(u["before_text"] for u in updates),
+        "after_text": "\n---\n".join(u["after_text"] for u in updates),
+        "scope": "global_vip_sync",
+    }).execute()
+
+
+# Resolve global VIP proposals: HOD approving an emcee's queued batch.
+@app.post("/api/vip-proposals/{proposal_id}/resolve")
+def resolve_vip_proposal(proposal_id: str, body: ResolveProposal):
+    db = _db()
+    resp = db.table("edit_proposals").select("*").eq("id", proposal_id).single().execute()
+    if not resp.data:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    proposal = resp.data
+    if proposal["status"] != "Pending":
+        raise HTTPException(status_code=409, detail=f"Proposal already {proposal['status']}.")
+    if not proposal["section_title"].startswith("VIP & Salutasi"):
+        raise HTTPException(status_code=400, detail="Not a global VIP sync proposal.")
+
+    event = _get_event(db, proposal["event_id"])
+    if body.action == "approve":
+        resolved = json.loads(proposal["proposed_text"])
+        _apply_vip_sync(db, event, resolved, initiator_role="emcee", input_mode=proposal["input_modality"])
+    db.table("edit_proposals").update({"status": "Approved" if body.action == "approve" else "Rejected"}).eq("id", proposal_id).execute()
+    return {"status": "Approved" if body.action == "approve" else "Rejected"}
 
 
 @app.patch("/api/events/{event_id}/sections/reorder")
