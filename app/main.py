@@ -792,6 +792,113 @@ def list_vips(event_id: str):
     return resp.data or []
 
 
+class VipRemoveRequest(BaseModel):
+    user_id: str | None = None
+    active_role: str = Field(pattern="^(protocol_lead|emcee)$")
+    input_mode: str = Field(default="text", pattern="^(text|voice)$")
+
+
+@app.delete("/api/events/{event_id}/vips/{vip_id}")
+def remove_vip(event_id: str, vip_id: str, body: VipRemoveRequest):
+    """Phase 4.1: one-click VIP removal + global script salutation cleanup."""
+    db = _db()
+    event = _get_event(db, event_id)
+    if event["status"] == "Ended":
+        raise HTTPException(status_code=403, detail="Event has Ended; VIP list is read-only.")
+
+    resp = (
+        db.table("event_vips").select("*")
+        .eq("id", vip_id).eq("event_id", event_id).single().execute()
+    )
+    if not resp.data:
+        raise HTTPException(status_code=404, detail="VIP not found")
+    removed = resp.data
+
+    sections = _sections(db, event_id)
+    remaining = [
+        v for v in (
+            db.table("event_vips").select("*").eq("event_id", event_id)
+            .order("precedence_order").execute().data or []
+        ) if v["id"] != vip_id
+    ]
+
+    # Emcee during Live: queue the removal as a proposal for Protocol Lead approval.
+    if event["status"] == "Live" and body.active_role == "emcee":
+        proposal = (
+            db.table("edit_proposals")
+            .insert({
+                "event_id": event_id,
+                "section_id": sections[0]["id"] if sections else None,
+                "section_title": f"VIP Removal & Script Cleanup — {removed.get('honorific', '')} "
+                                 f"{removed['full_name']} ({removed['role_label']})".strip(),
+                "proposed_by": body.user_id,
+                "proposed_by_name": "Emcee",
+                "input_modality": body.input_mode,
+                "instruction_summary": f"Removed VIP: {removed.get('honorific', '')} "
+                                       f"{removed['full_name']} ({removed['role_label']})",
+                "before_text": json.dumps(removed, ensure_ascii=False),
+                "proposed_text": json.dumps({"vip_id": vip_id, "remaining": remaining}, ensure_ascii=False),
+            })
+            .execute()
+            .data[0]
+        )
+        return {"applied": False, "queued_for_approval": True, "proposal_id": proposal["id"]}
+
+    _apply_vip_removal(db, event, removed, remaining, sections,
+                       initiator_role="protocol" if body.active_role == "protocol_lead" else "emcee",
+                       input_mode=body.input_mode)
+    return {"applied": True}
+
+
+def _apply_vip_removal(db, event: dict, removed: dict, remaining: list[dict],
+                       sections: list[dict], initiator_role: str, input_mode: str) -> None:
+    event_id = event["id"]
+
+    # 1. Delete the VIP row and re-index precedence (no gaps).
+    db.table("event_vips").delete().eq("id", removed["id"]).execute()
+    for i, v in enumerate(remaining, start=1):
+        if v["precedence_order"] != i:
+            db.table("event_vips").update({"precedence_order": i}).eq("id", v["id"]).execute()
+
+    # 2. AI cleanup of salutations/cues across all sections.
+    try:
+        updates_map = ai.cleanup_vip_removal(
+            event["language"], removed, remaining, sections,
+        )
+    except Exception:
+        updates_map = {}  # sheet removal still applies; script cleanup can be re-run
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for idx, body_text in updates_map.items():
+        s = next((x for x in sections if x["order_index"] == idx), None)
+        if not s:
+            continue
+        db.table("script_sections").update(
+            {"script_body": body_text, "updated_at": now_iso}
+        ).eq("id", s["id"]).execute()
+
+    # 3. Audit: one global_vip_sync row summarizing the removal.
+    section_titles = ", ".join(
+        s["title"] for s in sections if s["order_index"] in updates_map
+    )
+    db.table("change_logs").insert({
+        "event_id": event_id,
+        "section_id": sections[0]["id"] if sections and updates_map else None,
+        "section_title": f"VIP & Salutasi (Global Sync — {len(updates_map)} sections updated: {section_titles})",
+        "lifecycle_state": event["status"],
+        "initiator_role": initiator_role,
+        "input_modality": input_mode,
+        "instruction_summary": f"Removed VIP: {removed.get('honorific', '')} "
+                               f"{removed['full_name']} ({removed['role_label']})",
+        "before_text": json.dumps(removed, ensure_ascii=False),
+        "after_text": json.dumps({"remaining": [
+            {k: v.get(k) for k in ("precedence_order", "role_label", "honorific", "full_name")}
+            for v in remaining
+        ]}, ensure_ascii=False),
+        "scope": "global_vip_sync",
+    }).execute()
+
+
 def _upsert_vip_block(db, event_id: str, intent: dict) -> dict:
     """Match by case-insensitive semantic role_label; update or insert in precedence order."""
     role = (intent.get("role_label") or "").strip()

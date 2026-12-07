@@ -124,6 +124,58 @@ def sync_vip_across_sections(language: str, vips: list[dict], sections: list[dic
     return result
 
 
+VIP_REMOVAL_SYSTEM_PROMPT = """You are an expert Malaysian protocol script editor removing a VIP who has
+cancelled attendance from ALL sections of an emcee script.
+
+REMOVED VIP: {honorific} {full_name} ({role_label}) — {designation}
+
+REMAINING VIPs (authoritative, keep untouched): {vip_json}
+
+STRICT RULES:
+1. Output ONLY a JSON array. Each element: {{"order_index": <int>, "script_body": "<full rewritten section text>"}}.
+2. Include EVERY section that salutes, welcomes, introduces, or mentions the removed VIP:
+   delete their salutasi, individual welcome lines, and dedicated speech cues referencing them.
+3. Preserve smooth grammatical flow, connectors, and protokol ordering of the REMAINING VIPs.
+4. Sections that do NOT mention the removed VIP must be returned UNCHANGED (exact original text)
+   or omitted entirely.
+5. Do not invent content or alter anything unrelated to the removed VIP.
+Project Language: {language_full}. No markdown fences."""
+
+
+def cleanup_vip_removal(language: str, removed: dict, vips: list[dict],
+                        sections: list[dict]) -> dict[int, str]:
+    """Return {order_index: new_script_body} for sections affected by the VIP removal."""
+    system = VIP_REMOVAL_SYSTEM_PROMPT.format(
+        honorific=removed.get("honorific") or "",
+        full_name=removed.get("full_name") or "TBD",
+        role_label=removed.get("role_label") or "",
+        designation=removed.get("designation") or "—",
+        vip_json=json.dumps(vips, ensure_ascii=False),
+        language_full=LANGUAGE_FULL.get(language, language),
+    )
+    sections_payload = json.dumps([
+        {"order_index": s["order_index"], "title": s["title"], "script_body": s["script_body"]}
+        for s in sections
+    ], ensure_ascii=False)
+    resp = _client().chat.completions.create(
+        model=ILMU_TEXT_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"ALL SECTIONS:\n{sections_payload}"},
+        ],
+        temperature=0.2,
+    )
+    updates = json.loads(_clean_fences(resp.choices[0].message.content or "[]"))
+    result = {}
+    for u in updates:
+        if isinstance(u, dict) and "order_index" in u and "script_body" in u:
+            idx = u["order_index"]
+            original = next((s["script_body"] for s in sections if s["order_index"] == idx), None)
+            if original is not None and u["script_body"].strip() != original.strip():
+                result[idx] = u["script_body"]
+    return result
+
+
 def _client() -> OpenAI:
     return OpenAI(api_key=ILMU_API_KEY, base_url=ILMU_BASE_URL)
 
