@@ -115,14 +115,18 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
     }
 
     async function load() {
-      const d = await (await fetch(`/api/emcee/${USER.user_id}/dashboard`)).json();
-      $("requests").innerHTML = d.pending_requests.length
-        ? d.pending_requests.map(requestCard).join("")
-        : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No pending invitations right now.</p>';
-      $("grid").innerHTML = d.confirmed_events.length
-        ? d.confirmed_events.map(eventCard).join("")
-        : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No confirmed events yet — accept an invitation above.</p>';
-      document.querySelectorAll(".respond-btn").forEach(b => b.onclick = () => respond(b.dataset.id, b.dataset.action));
+      try {
+        const res = await fetch(`/api/emcee/${USER.user_id}/dashboard`);
+        if (!res.ok) return; // keep last rendered state on transient errors
+        const d = await res.json();
+        $("requests").innerHTML = d.pending_requests.length
+          ? d.pending_requests.map(requestCard).join("")
+          : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No pending invitations right now.</p>';
+        $("grid").innerHTML = d.confirmed_events.length
+          ? d.confirmed_events.map(eventCard).join("")
+          : '<p class="font-body text-body-md text-on-surface-muted col-span-3">No confirmed events yet — accept an invitation above.</p>';
+        document.querySelectorAll(".respond-btn").forEach(b => b.onclick = () => respond(b.dataset.id, b.dataset.action));
+      } catch (e) { /* transient network error — retry on next poll */ }
     }
     async function respond(id, action) {
       const res = await fetch(`/api/emcee/requests/${id}/respond`, {
@@ -133,6 +137,8 @@ globalThis.tailwind.config = { darkMode: 'class', theme: { extend: {
       load();
     }
     load();
+    // Polling fallback: invitations must arrive even if the Realtime websocket drops.
+    setInterval(load, 5000);
     (async () => {
       const cfg = await (await fetch("/api/config")).json();
       const sb = supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
