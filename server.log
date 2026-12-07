@@ -1,9 +1,12 @@
 INFO:     Will watch for changes in these directories: ['C:\\Users\\KUGAANN\\.ilmucode\\workspace\\default\\MyEmcee']
 INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [34792] using WatchFiles
-INFO:     Started server process [24692]
+INFO:     Started reloader process [4812] using WatchFiles
+INFO:     Started server process [34660]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
-INFO:     127.0.0.1:56989 - "GET /login HTTP/1.1" 200 OK
-INFO:     127.0.0.1:56991 - "GET /protocol/dashboard HTTP/1.1" 200 OK
-INFO:     127.0.0.1:56993 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50708 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50711 - "GET /api/users/emcees/search?q=Haziq&exclude_user_id=6c33be73-7ac4-49a6-84fd-303e99767310 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50714 - "POST /api/events HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50718 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50721 - "GET /api/emcee/a4e8168f-57c4-447c-8ca5-7283c67db392/dashboard HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60909 - "POST /api/emcee/requests/e89b53d2-75ac-4521-b977-33a6aa75a5f6/respond HTTP/1.1" 200 OK
